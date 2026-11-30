@@ -52,7 +52,8 @@ Deno.serve(async (req) => {
     if (!apikey || !siteId) return json({ error: "Paiement pas encore configuré" }, 503);
 
     const amount = PLAN_PRICES[plan] * m;
-    const transactionId = `VTC${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    const randomSuffix = crypto.getRandomValues(new Uint32Array(1))[0].toString().padStart(10, "0");
+    const transactionId = `VTC${Date.now()}${randomSuffix}`;
     const admin = createClient(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
@@ -71,6 +72,7 @@ Deno.serve(async (req) => {
         return_url: returnUrl, channels: "ALL", lang: "fr",
         customer_email: user.email,
       }),
+      signal: AbortSignal.timeout(15_000),
     });
     const data = await res.json();
     if (data.code !== "201" || !data.data?.payment_url) {
