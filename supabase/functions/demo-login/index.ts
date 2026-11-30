@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const clientAddress = getClientAddress(req.headers);
-    const addressHash = await hashClientAddress(clientAddress);
+    const addressHash = await hashClientAddress(clientAddress, serviceRoleKey);
     const { data: allowed, error: rateLimitError } = await admin.rpc("consume_demo_login_rate_limit", {
       p_key_hash: addressHash,
       p_limit: 30,
