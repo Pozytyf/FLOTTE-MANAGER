@@ -15,10 +15,11 @@ describe("demo endpoint rate-limit key", () => {
     expect(getClientAddress(headers)).toBe("203.0.113.10");
   });
 
-  it("hashes addresses before they are stored", async () => {
-    const first = await hashClientAddress("203.0.113.10");
+  it("uses keyed HMAC instead of storing an enumerable address hash", async () => {
+    const first = await hashClientAddress("203.0.113.10", "server-secret-a");
     expect(first).toMatch(/^[a-f0-9]{64}$/);
-    expect(first).toBe(await hashClientAddress("203.0.113.10"));
+    expect(first).toBe(await hashClientAddress("203.0.113.10", "server-secret-a"));
+    expect(first).not.toBe(await hashClientAddress("203.0.113.10", "server-secret-b"));
     expect(first).not.toContain("203.0.113.10");
   });
 });
