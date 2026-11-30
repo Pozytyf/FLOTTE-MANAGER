@@ -992,6 +992,14 @@ export type Database = {
         }
         Returns: Json
       }
+      start_shift: {
+        Args: {
+          p_notes: string | null
+          p_start_mileage: number
+          p_vehicle_id: string
+        }
+        Returns: Json
+      }
       effective_plan: { Args: { _user_id: string }; Returns: string }
       has_role: {
         Args: {
