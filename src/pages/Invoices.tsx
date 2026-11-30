@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -99,6 +99,8 @@ const Invoices = () => {
     setDialogOpen(false);
     setEditingInvoice(null);
     setDeleteId(null);
+    setItems([{ ...emptyItem }]);
+    setFormData(emptyForm());
     if (userId) void fetchInvoices();
     else setLoading(false);
 
