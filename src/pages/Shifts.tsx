@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
@@ -72,6 +72,8 @@ interface Vehicle {
 
 const Shifts = () => {
   const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const requestVersion = useRef(0);
   const { toast } = useToast();
   const { t, i18n } = useTranslation();
   const dateFnsLocale = normalizeLanguage(i18n.language) === "fr" ? fr : enUS;
@@ -101,32 +103,50 @@ const Shifts = () => {
   const [endInspectionDone, setEndInspectionDone] = useState<VehicleInspection | null>(null);
 
   const fetchData = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
+      setShifts([]);
+      setVehicles([]);
+      setActiveShift(null);
       setLoading(false);
       return;
     }
-    const [{ data: shiftsData }, { data: vehiclesData }] = await Promise.all([
-      supabase
-        .from("shifts")
-        .select("*, vehicles(model, plate_number)")
-        .order("created_at", { ascending: false })
-        .limit(50),
-      supabase.from("vehicles").select("id, model, plate_number, mileage"),
+    const requestId = ++requestVersion.current;
+    const [{ data: shiftsData, error: shiftsError }, { data: vehiclesData, error: vehiclesError }] = await Promise.all([
+      supabase.from("shifts").select("*, vehicles(model, plate_number)").eq("user_id", userId).order("created_at", { ascending: false }).limit(50),
+      supabase.from("vehicles").select("id, model, plate_number, mileage").eq("user_id", userId),
     ]);
-    setShifts(shiftsData || []);
-    setVehicles(vehiclesData || []);
-    const active = (shiftsData || []).find((s) => s.status === "active");
-    setActiveShift(active || null);
-    setLoading(false);
-  }, [user]);
-
-  useEffect(() => {
-    if (user) {
-      void fetchData();
+    if (requestId !== requestVersion.current) return;
+    if (shiftsError || vehiclesError) {
+      toast({ title: t("common.error"), description: shiftsError?.message ?? vehiclesError?.message, variant: "destructive" });
+      setShifts([]);
+      setVehicles([]);
+      setActiveShift(null);
     } else {
-      setLoading(false);
+      setShifts(shiftsData || []);
+      setVehicles(vehiclesData || []);
+      const active = (shiftsData || []).find((s) => s.status === "active");
+      setActiveShift(active || null);
     }
-  }, [user, fetchData]);
+    setLoading(false);
+  }, [userId, toast, t]);
+
+  useLayoutEffect(() => {
+    requestVersion.current += 1;
+    setShifts([]);
+    setVehicles([]);
+    setActiveShift(null);
+    setEditingShift(null);
+    setDeleteId(null);
+    setStartDialogOpen(false);
+    setEndDialogOpen(false);
+    setEditDialogOpen(false);
+    setInspectionDialogOpen(false);
+    resetForm();
+    setLoading(Boolean(userId));
+    if (userId) void fetchData();
+    else setLoading(false);
+    return () => { requestVersion.current += 1; };
+  }, [userId, fetchData]);
 
   const handleStartShift = async () => {
     if (!selectedVehicle || !startMileage) {
@@ -282,6 +302,7 @@ const Shifts = () => {
         notes: notes || null,
       })
       .eq("id", editingShift.id)
+      .eq("user_id", userId ?? "")
       .select("*, vehicles(model, plate_number)")
       .single();
     if (error) {
@@ -297,7 +318,7 @@ const Shifts = () => {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await supabase.from("shifts").delete().eq("id", deleteId);
+    const { error } = await supabase.from("shifts").delete().eq("id", deleteId).eq("user_id", userId ?? "");
     if (!error) setShifts((prev) => prev.filter((s) => s.id !== deleteId));
     setDeleteId(null);
   };
