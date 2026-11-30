@@ -197,7 +197,7 @@ SELECT is(
 
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
 SELECT throws_ok(
-  $SELECT public.start_shift('40000000-0000-4000-8000-000000000002', 5, 'cross-company attempt')$,
+  $q$SELECT public.start_shift('40000000-0000-4000-8000-000000000002', 5, 'cross-company attempt')$q$,
   '42501',
   'vehicle_not_found_or_forbidden',
   'manager from company B cannot start a shift in company A'
@@ -218,7 +218,7 @@ SELECT is(
   'fleet manager can close a shift in an assigned fleet'
 );
 SELECT throws_ok(
-  $SELECT public.start_shift('40000000-0000-4000-8000-000000000002', 5, 'unassigned fleet attempt')$,
+  $q$SELECT public.start_shift('40000000-0000-4000-8000-000000000002', 5, 'unassigned fleet attempt')$q$,
   '42501',
   'vehicle_not_found_or_forbidden',
   'fleet manager cannot start a shift in an unassigned fleet'
@@ -274,7 +274,7 @@ SELECT is(
 
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000005', true);
 SELECT throws_ok(
-  $SELECT public.start_shift('40000000-0000-4000-8000-000000000003', 2, 'unassigned vehicle attempt')$,
+  $q$SELECT public.start_shift('40000000-0000-4000-8000-000000000003', 2, 'unassigned vehicle attempt')$q$,
   '42501',
   'vehicle_not_found_or_forbidden',
   'driver cannot start a shift with another company vehicle'
