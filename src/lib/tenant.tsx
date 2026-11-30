@@ -57,9 +57,11 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       nextCompanies = (companyRows ?? []).map((row: any) => row.companies).filter(Boolean);
     } else if (nextRole === "fleet_manager") {
       nextFleets = (fleetRows ?? []).map((row: any) => row.fleets).filter(Boolean);
-      const unique = new Map<string, Company>();
-      for (const fleet of nextFleets) unique.set(fleet.company_id, { id: fleet.company_id, name: "Société" });
-      nextCompanies = [...unique.values()];
+      const companyIds = [...new Set(nextFleets.map((fleet: Fleet) => fleet.company_id))];
+      if (companyIds.length) {
+        const { data } = await db.from("companies").select("id,name").in("id", companyIds);
+        nextCompanies = (data ?? []) as Company[];
+      }
     } else if (nextRole === "driver" && driverRow?.company_id) {
       const [{ data: company }, { data: fleet }] = await Promise.all([
         db.from("companies").select("id,name").eq("id", driverRow.company_id).maybeSingle(),
