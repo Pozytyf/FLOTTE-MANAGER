@@ -68,11 +68,11 @@ const Documents = () => {
 
   const fetchAll = useCallback(async () => {
     if (!user || !companyId) return;
-    const [{ data: docs }, { data: vehs }, { data: drvs }] = await Promise.all([
-      (supabase as any).from("documents").select("*").eq("company_id", companyId).order("created_at", { ascending: false }),
-      (supabase as any).from("vehicles").select("id, model, plate_number").eq("company_id", companyId),
-      (supabase as any).from("drivers").select("id, first_name, last_name").eq("company_id", companyId),
-    ]);
+    let docsQuery = (supabase as any).from("documents").select("*").eq("company_id", companyId).order("created_at", { ascending: false });
+    let vehiclesQuery = (supabase as any).from("vehicles").select("id, model, plate_number").eq("company_id", companyId);
+    let driversQuery = (supabase as any).from("drivers").select("id, first_name, last_name").eq("company_id", companyId);
+    if (fleetId) { docsQuery = docsQuery.eq("fleet_id", fleetId); vehiclesQuery = vehiclesQuery.eq("fleet_id", fleetId); driversQuery = driversQuery.eq("fleet_id", fleetId); }
+    const [{ data: docs }, { data: vehs }, { data: drvs }] = await Promise.all([docsQuery, vehiclesQuery, driversQuery]);
     setDocuments((docs ?? []) as DocumentRecord[]);
     setVehicles(vehs || []);
     setDrivers(drvs || []);
