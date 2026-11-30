@@ -233,6 +233,8 @@ const Maintenance = () => {
 
     const { error } = await (supabase as any).from("expenses").insert({
       user_id: user.id,
+      company_id: companyId,
+      fleet_id: fleetId,
       amount: params.cost,
       category: "maintenance",
       date: params.date,
@@ -346,6 +348,8 @@ const Maintenance = () => {
 
     const { error } = await (supabase as any).from("maintenance").insert({
       user_id: user.id,
+      company_id: companyId,
+      fleet_id: fleetId,
       type: formData.type,
       cost: parsedCost,
       date: formData.date,
