@@ -122,13 +122,17 @@ AS $$
     );
 $$;
 
-CREATE OR REPLACE FUNCTION private.is_current_driver(_driver_id uuid)
+CREATE OR REPLACE FUNCTION private.is_current_driver_in_tenant(
+  _driver_id uuid,
+  _company_id uuid,
+  _fleet_id uuid
+)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $$
+AS $
   SELECT _driver_id IS NOT NULL
     AND private.has_app_role('driver'::public.app_role)
     AND EXISTS (
@@ -136,16 +140,22 @@ AS $$
       FROM public.drivers AS d
       WHERE d.id = _driver_id
         AND d.auth_user_id = (SELECT auth.uid())
+        AND d.company_id = _company_id
+        AND d.fleet_id IS NOT DISTINCT FROM _fleet_id
     );
-$$;
+$;
 
-CREATE OR REPLACE FUNCTION private.is_current_driver_shift(_shift_id uuid)
+CREATE OR REPLACE FUNCTION private.is_current_driver_shift_in_tenant(
+  _shift_id uuid,
+  _company_id uuid,
+  _fleet_id uuid
+)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $$
+AS $
   SELECT _shift_id IS NOT NULL
     AND private.has_app_role('driver'::public.app_role)
     AND EXISTS (
@@ -154,8 +164,12 @@ AS $$
       JOIN public.drivers AS d ON d.id = s.driver_id
       WHERE s.id = _shift_id
         AND d.auth_user_id = (SELECT auth.uid())
+        AND s.company_id = _company_id
+        AND s.fleet_id IS NOT DISTINCT FROM _fleet_id
+        AND d.company_id = _company_id
+        AND d.fleet_id IS NOT DISTINCT FROM _fleet_id
     );
-$$;
+$;
 
 CREATE OR REPLACE FUNCTION private.is_self_user(_user_id uuid)
 RETURNS boolean
@@ -228,8 +242,8 @@ REVOKE ALL ON FUNCTION private.can_access_company(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.can_access_fleet(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.is_linked_driver(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.is_driver_owner_in_tenant(uuid, uuid, uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION private.is_current_driver(uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION private.is_current_driver_shift(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION private.is_current_driver_in_tenant(uuid, uuid, uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION private.is_current_driver_shift_in_tenant(uuid, uuid, uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.is_self_user(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.can_manage_fleet(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.can_read_company_membership(uuid, uuid) FROM PUBLIC, anon;
@@ -242,8 +256,8 @@ GRANT EXECUTE ON FUNCTION private.can_access_company(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.can_access_fleet(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.is_linked_driver(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.is_driver_owner_in_tenant(uuid, uuid, uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION private.is_current_driver(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION private.is_current_driver_shift(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.is_current_driver_in_tenant(uuid, uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.is_current_driver_shift_in_tenant(uuid, uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.is_self_user(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.can_manage_fleet(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.can_read_company_membership(uuid, uuid) TO authenticated;
@@ -430,13 +444,13 @@ BEGIN
         ' OR private.is_linked_driver(auth_user_id)';
     ELSIF t = 'vehicles' THEN
       select_predicate := select_predicate ||
-        ' OR private.is_current_driver(assigned_driver_id)';
+        ' OR private.is_current_driver_in_tenant(assigned_driver_id, company_id, fleet_id)';
     ELSIF t = 'shifts' THEN
       select_predicate := select_predicate ||
-        ' OR private.is_current_driver(driver_id)';
+        ' OR (private.is_current_driver_in_tenant(driver_id, company_id, fleet_id) AND user_id = (SELECT auth.uid()))';
     ELSIF t IN ('incomes', 'expenses') THEN
       select_predicate := select_predicate ||
-        ' OR private.is_current_driver_shift(shift_id)';
+        ' OR private.is_current_driver_shift_in_tenant(shift_id, company_id, fleet_id)';
     END IF;
 
     -- Driver write access is intentionally narrower than read access:
