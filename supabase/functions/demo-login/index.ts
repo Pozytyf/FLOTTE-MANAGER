@@ -6,10 +6,10 @@ import { hashClientAddress, getClientAddress } from "../_shared/rateLimit.ts";
 const DEMO_EMAIL = "demo@vtcmanager.demo";
 const RESET_MINUTES = 30;
 
-async function checked<T extends { error: { message: string } | null }>(
+async function checked<TData>(
   operation: string,
-  query: PromiseLike<T>,
-): Promise<T> {
+  query: PromiseLike<{ data: TData; error: { message: string } | null }>,
+): Promise<{ data: TData; error: { message: string } | null }> {
   const result = await query;
   if (result.error) throw new Error(`${operation}: ${result.error.message}`);
   return result;
@@ -129,7 +129,7 @@ Deno.serve(async (req) => {
       for (let page = 1; page <= 20; page++) {
         const { data: list, error: listError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
         if (listError) throw listError;
-        const found = list.users.find((u) => u.email === DEMO_EMAIL);
+        const found = list.users.find((u: { email?: string }) => u.email === DEMO_EMAIL);
         if (found) {
           user = found;
           break;
