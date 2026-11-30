@@ -133,8 +133,8 @@ const Shifts = () => {
       toast({ title: t("common.error"), description: t("shifts.selectVehicle"), variant: "destructive" });
       return;
     }
-    const mileage = parseInt(startMileage, 10);
-    if (isNaN(mileage) || mileage < 0) {
+    const mileage = Number(startMileage);
+    if (!Number.isInteger(mileage) || mileage < 0) {
       toast({ title: t("common.error"), description: t("shifts.invalidStartMileage"), variant: "destructive" });
       return;
     }
