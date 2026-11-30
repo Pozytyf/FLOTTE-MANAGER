@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/plans.ts";
+import { hashClientAddress, getClientAddress } from "../_shared/rateLimit.ts";
 
 const DEMO_EMAIL = "demo@vtcmanager.demo";
 const RESET_MINUTES = 30;
@@ -72,9 +73,27 @@ async function seed(admin: ReturnType<typeof createClient>, uid: string) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405);
   try {
-    const url = Deno.env.get("SUPABASE_URL")!;
-    const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const url = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!url || !serviceRoleKey) return json({ error: "Démo indisponible" }, 503);
+
+    const admin = createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const clientAddress = getClientAddress(req.headers);
+    const addressHash = await hashClientAddress(clientAddress);
+    const { data: allowed, error: rateLimitError } = await admin.rpc("consume_demo_login_rate_limit", {
+      p_key_hash: addressHash,
+      p_limit: 30,
+      p_window_seconds: 600,
+    });
+    if (rateLimitError) {
+      console.error("Demo login rate limit unavailable:", rateLimitError.message);
+      return json({ error: "Démo temporairement indisponible" }, 503);
+    }
+    if (allowed !== true) return json({ error: "Trop de demandes. Réessayez dans quelques minutes." }, 429);
     const password = crypto.randomUUID() + "Aa1!";
 
     let user;
