@@ -986,7 +986,7 @@ export type Database = {
           p_day: string
           p_end_mileage: number
           p_fuel: number
-          p_notes: string
+          p_notes: string | null
           p_revenue: number
           p_shift_id: string
         }
