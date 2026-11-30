@@ -2,16 +2,19 @@ import { describe, expect, it } from "vitest";
 import { parseUserRole } from "./roleResolution";
 
 describe("parseUserRole", () => {
-  it("accepts only the roles supported by the application", () => {
-    expect(parseUserRole("admin")).toBe("admin");
-    expect(parseUserRole("driver")).toBe("driver");
+  it.each([
+    ["admin", "admin"],
+    ["manager", "manager"],
+    ["fleet_manager", "fleet_manager"],
+    ["driver", "driver"],
+  ] as const)("accepts the %s role", (input, expected) => {
+    expect(parseUserRole(input)).toBe(expected);
   });
 
-  it("fails closed for missing, malformed, or unexpected database values", () => {
-    expect(parseUserRole(null)).toBeNull();
-    expect(parseUserRole(undefined)).toBeNull();
-    expect(parseUserRole("owner")).toBeNull();
-    expect(parseUserRole("ADMIN")).toBeNull();
-    expect(parseUserRole({ role: "admin" })).toBeNull();
-  });
+  it.each([null, undefined, "", "superadmin", "Manager", "owner", 1, {}])(
+    "rejects unknown role values (%s)",
+    (input) => {
+      expect(parseUserRole(input)).toBeNull();
+    },
+  );
 });
