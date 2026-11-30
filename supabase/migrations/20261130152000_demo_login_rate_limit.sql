@@ -18,7 +18,7 @@ CREATE OR REPLACE FUNCTION public.consume_demo_login_rate_limit(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
   v_count integer;
@@ -73,7 +73,7 @@ CREATE OR REPLACE FUNCTION public.acquire_demo_login_lock(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
   v_acquired boolean := false;
@@ -98,7 +98,7 @@ CREATE OR REPLACE FUNCTION public.release_demo_login_lock(p_lock_token uuid)
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
   IF p_lock_token IS NULL THEN RETURN false; END IF;
