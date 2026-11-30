@@ -376,3 +376,35 @@ USING (
     )
   )
 );
+
+
+-- Drivers can resolve only the company and fleet attached to their own
+-- authenticated driver profile; this exposes no sibling fleet or tenant data.
+DROP POLICY IF EXISTS companies_read_scoped ON public.companies;
+CREATE POLICY companies_read_scoped
+ON public.companies FOR SELECT TO authenticated
+USING (
+  private.can_access_company(id)
+  OR EXISTS (
+    SELECT 1 FROM public.fleet_memberships AS fm
+    WHERE fm.company_id = companies.id AND fm.user_id = (SELECT auth.uid())
+  )
+  OR EXISTS (
+    SELECT 1 FROM public.drivers AS d
+    WHERE d.company_id = companies.id AND d.auth_user_id = (SELECT auth.uid())
+  )
+);
+
+DROP POLICY IF EXISTS fleets_read_scoped ON public.fleets;
+CREATE POLICY fleets_read_scoped
+ON public.fleets FOR SELECT TO authenticated
+USING (
+  private.can_access_company(company_id)
+  OR private.can_access_fleet(id)
+  OR EXISTS (
+    SELECT 1 FROM public.drivers AS d
+    WHERE d.fleet_id = fleets.id
+      AND d.company_id = fleets.company_id
+      AND d.auth_user_id = (SELECT auth.uid())
+  )
+);
