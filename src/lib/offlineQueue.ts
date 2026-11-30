@@ -171,7 +171,7 @@ type Awaitable<T> = PromiseLike<T>;
 interface SelectableResult {
   select(columns: string): Awaitable<BackendResult>;
 }
-interface OwnerFilter extends SelectableResult {
+interface OwnerFilter {
   eq(column: string, value: unknown): SelectableResult;
 }
 export interface SyncClient {
