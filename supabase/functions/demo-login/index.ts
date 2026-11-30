@@ -18,7 +18,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
 const daysAhead = (n: number) => daysAgo(-n);
 
-async function seed(admin: ReturnType<typeof createClient>, uid: string) {
+async function seed(admin: any, uid: string) {
   for (const t of ["documents", "invoices", "recurring_expenses", "maintenance", "expenses", "incomes", "shifts"]) {
     await checked(`clear ${t}`, admin.from(t).delete().eq("user_id", uid));
   }
@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!url || !serviceRoleKey) return json({ error: "Démo indisponible" }, 503);
 
-    const admin = createClient(url, serviceRoleKey, {
+    const admin: any = createClient(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const clientAddress = getClientAddress(req.headers);
