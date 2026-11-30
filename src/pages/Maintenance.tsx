@@ -105,8 +105,7 @@ const Maintenance = () => {
   const fetchVehicles = useCallback(async () => {
     if (!userId || !companyId) { setVehicles([]); return; }
     const requestId = ++vehiclesRequestVersion.current;
-    const { data, error } = await supabase
-      .from("vehicles")
+    const { data, error } = await (supabase as any).from("vehicles")
       .select("id, model, plate_number, mileage, next_oil_change")
       .eq("company_id", companyId);
     if (requestId !== vehiclesRequestVersion.current) return;
@@ -121,8 +120,7 @@ const Maintenance = () => {
   const fetchMaintenances = useCallback(async () => {
     if (!userId || !companyId) { setMaintenances([]); setLoading(false); return; }
     const requestId = ++maintenanceRequestVersion.current;
-    const { data, error } = await supabase
-      .from("maintenance")
+    const { data, error } = await (supabase as any).from("maintenance")
       .select("*")
       .eq("company_id", companyId)
       .order("date", { ascending: false });
@@ -192,8 +190,7 @@ const Maintenance = () => {
       updatePayload.mileage = lastOilKm;
     }
 
-    const { error } = await supabase
-      .from("vehicles")
+    const { error } = await (supabase as any).from("vehicles")
       .update(updatePayload)
       .eq("id", vehicleId)
       .eq("company_id", companyId);
@@ -307,8 +304,7 @@ const Maintenance = () => {
     }
 
     if (editingMaintenance) {
-      const { error } = await supabase
-        .from("maintenance")
+      const { error } = await (supabase as any).from("maintenance")
         .update({
           type: formData.type,
           cost: parsedCost,
@@ -418,8 +414,7 @@ const Maintenance = () => {
     const interval = completeInterval ? parseInt(completeInterval, 10) : null;
     const nextOilKm = lastOilKm && interval ? lastOilKm + interval : null;
 
-    const { error } = await supabase
-      .from("maintenance")
+    const { error } = await (supabase as any).from("maintenance")
       .update({
         status: "completed",
         cost: finalCost,
