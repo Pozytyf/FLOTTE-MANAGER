@@ -54,8 +54,8 @@ describe("offline write queue account isolation and replay", () => {
     const client: SyncClient = {
       from: () => ({
         insert: async () => { calls += 1; return { error: null }; },
-        update: () => ({ eq: () => ({ select: async () => ({ error: null, data: [{ id: "x" }] }) }) }),
-        delete: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }),
+        update: () => ({ eq: () => ({ eq: () => ({ select: async () => ({ error: null, data: [{ id: "x" }] }) }) }) }),
+        delete: () => ({ eq: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }) }),
       }),
     };
 
@@ -81,7 +81,7 @@ describe("offline write queue account isolation and replay", () => {
     const client: SyncClient = {
       from: () => ({
         insert: async () => ({ error: { message: "temporary failure", code: "503" } }),
-        update: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }),
+        update: () => ({ eq: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }) }),
         delete: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }),
       }),
     };
@@ -138,15 +138,18 @@ describe("offline write queue account isolation and replay", () => {
     }, { generateId: createIdGenerator(), now: 100 });
 
     let updatedValues: Record<string, unknown> | null = null;
-    let filter: { column: string; value: unknown } | null = null;
+    const filters: Array<{ column: string; value: unknown }> = [];
     const client: SyncClient = {
       from: () => ({
         insert: async () => ({ error: null }),
         update: (values) => {
           updatedValues = values;
           return { eq: (column, value) => {
-            filter = { column, value };
-            return { select: async () => ({ error: null, data: [{ id: "vehicle-1" }] }) };
+            filters.push({ column, value });
+            return { eq: (nextColumn, nextValue) => {
+              filters.push({ column: nextColumn, value: nextValue });
+              return { select: async () => ({ error: null, data: [{ id: "vehicle-1" }] }) };
+            }, select: async () => ({ error: null, data: [{ id: "vehicle-1" }] }) };
           } };
         },
         delete: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }),
@@ -163,6 +166,9 @@ describe("offline write queue account isolation and replay", () => {
 
     expect(result.synced).toBe(1);
     expect(updatedValues).toEqual({ mileage: 90000 });
-    expect(filter).toEqual({ column: "id", value: "vehicle-1" });
+    expect(filters).toEqual([
+      { column: "id", value: "vehicle-1" },
+      { column: "user_id", value: "user-a" },
+    ]);
   });
 });
