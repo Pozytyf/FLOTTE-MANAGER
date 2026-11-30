@@ -44,15 +44,20 @@ CREATE TABLE public.company_memberships (
 -- A fleet manager can be assigned to one or more fleets within a company.
 CREATE TABLE public.fleet_memberships (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  fleet_id uuid NOT NULL REFERENCES public.fleets(id) ON DELETE CASCADE,
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  fleet_id uuid NOT NULL,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT fleet_memberships_company_fleet_fk
+    FOREIGN KEY (company_id, fleet_id)
+    REFERENCES public.fleets(company_id, id) ON DELETE CASCADE,
   CONSTRAINT fleet_memberships_fleet_user_unique UNIQUE (fleet_id, user_id)
 );
 
 CREATE INDEX fleets_company_id_idx ON public.fleets(company_id);
 CREATE INDEX company_memberships_company_id_idx ON public.company_memberships(company_id);
 CREATE INDEX fleet_memberships_user_id_idx ON public.fleet_memberships(user_id);
+CREATE INDEX fleet_memberships_user_company_idx ON public.fleet_memberships(user_id, company_id);
 
 -- Company/fleet ownership is explicit on every operational and financial row.
 ALTER TABLE public.vehicles ADD COLUMN company_id uuid REFERENCES public.companies(id) ON DELETE RESTRICT;
