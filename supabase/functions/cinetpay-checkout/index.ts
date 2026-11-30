@@ -1,37 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { PLAN_PRICES, corsHeaders, json } from "../_shared/plans.ts";
 
-const TRUSTED_HOST_SUFFIXES = [".lovable.app", ".lovableproject.com", ".scf.usercontent.goog"];
-
-function isAllowedReturnUrl(rawUrl: unknown, req: Request): boolean {
-  if (typeof rawUrl !== "string" || rawUrl.length === 0 || rawUrl.length > 2048) return false;
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    return false;
-  }
-  if (parsed.username || parsed.password) return false;
-  const host = parsed.hostname.toLowerCase();
-  const isLocal = host === "localhost" || host === "127.0.0.1";
-  if (parsed.protocol !== "https:" && !(isLocal && parsed.protocol === "http:")) return false;
-  if (isLocal) return true;
-
-  const extraOrigins = [
-    Deno.env.get("APP_URL"),
-    ...(Deno.env.get("ALLOWED_ORIGINS")?.split(",") ?? []),
-    req.headers.get("origin"),
-  ];
-  for (const candidate of extraOrigins) {
-    if (!candidate) continue;
-    try {
-      if (new URL(candidate.trim()).origin === parsed.origin) return true;
-    } catch {
-      // Ignore malformed origin values
-    }
-  }
-  return TRUSTED_HOST_SUFFIXES.some((s) => host === s.slice(1) || host.endsWith(s));
-}
+import { isAllowedReturnUrl } from "../_shared/returnUrl.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
