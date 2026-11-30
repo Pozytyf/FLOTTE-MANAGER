@@ -145,7 +145,7 @@ const getStartDateForPeriod = (period: string): Date => {
 
 const Dashboard = () => {
   const { user } = useAuth();
-  const { alerts } = useAlerts();
+  const { alerts, error: alertsError } = useAlerts();
   const { t, i18n } = useTranslation();
   const dateFnsLocale = normalizeLanguage(i18n.language) === "fr" ? fr : enUS;
 
@@ -603,6 +603,13 @@ const Dashboard = () => {
   const renderSection = (sectionId: string) => {
     switch (sectionId) {
       case "alerts":
+        if (alertsError) {
+          return (
+            <Card key="alerts-error" role="alert" className="border-destructive/40">
+              <CardContent className="p-4 text-sm text-destructive">{alertsError}</CardContent>
+            </Card>
+          );
+        }
         if (alerts.length === 0) return null;
         return (
           <div key="alerts" className="space-y-2">
