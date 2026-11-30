@@ -168,7 +168,10 @@ export interface BackendError { message: string; code?: string }
 export interface BackendResult { error: BackendError | null; data?: unknown }
 
 type Awaitable<T> = PromiseLike<T>;
-interface SelectableFilter { select(columns: string): Awaitable<BackendResult> }
+interface SelectableFilter {
+  eq(column: string, value: unknown): SelectableFilter;
+  select(columns: string): Awaitable<BackendResult>;
+}
 export interface SyncClient {
   from(table: string): {
     insert(values: Record<string, unknown>): Awaitable<BackendResult>;
@@ -207,14 +210,14 @@ async function applyChange(client: SyncClient, change: PendingChange): Promise<B
   }
   if (change.operation === "update") {
     const { id: _id, user_id: _owner, ...values } = change.data;
-    const { error, data } = await table.update(values).eq("id", id).select("id");
+    const { error, data } = await table.update(values).eq("id", id).eq("user_id", change.userId).select("id");
     if (error) return error;
     if (!Array.isArray(data) || data.length === 0) {
       return { message: "No row updated (record missing or not permitted)" };
     }
     return null;
   }
-  const { error } = await table.delete().eq("id", id).select("id");
+  const { error } = await table.delete().eq("id", id).eq("user_id", change.userId).select("id");
   return error; // 0 rows deleted means it is already gone: success
 }
 
