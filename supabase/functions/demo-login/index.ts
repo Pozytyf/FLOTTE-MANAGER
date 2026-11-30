@@ -94,40 +94,72 @@ Deno.serve(async (req) => {
       return json({ error: "Démo temporairement indisponible" }, 503);
     }
     if (allowed !== true) return json({ error: "Trop de demandes. Réessayez dans quelques minutes." }, 429);
-    const password = crypto.randomUUID() + "Aa1!";
 
-    let user;
-    for (let page = 1; page <= 20; page++) {
-      const { data: list } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-      const found = list?.users.find((u) => u.email === DEMO_EMAIL);
-      if (found) {
-        user = found;
-        break;
+    // The demo account has one shared password. Serialize resets and sign-ins
+    // so concurrent visitors cannot invalidate each other's credentials.
+    const lockToken = crypto.randomUUID();
+    const { data: lockAcquired, error: lockError } = await admin.rpc("acquire_demo_login_lock", {
+      p_lock_token: lockToken,
+      p_lease_seconds: 60,
+    });
+    if (lockError) {
+      console.error("Demo login lock unavailable:", lockError.message);
+      return json({ error: "Démo temporairement indisponible" }, 503);
+    }
+    if (lockAcquired !== true) {
+      return json({ error: "Une connexion démo est en cours. Réessayez dans quelques secondes." }, 429);
+    }
+
+    try {
+      const password = crypto.randomUUID() + "Aa1!";
+
+      let user;
+      for (let page = 1; page <= 20; page++) {
+        const { data: list, error: listError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (listError) throw listError;
+        const found = list.users.find((u) => u.email === DEMO_EMAIL);
+        if (found) {
+          user = found;
+          break;
+        }
+        if (list.users.length < 1000) break;
       }
-      if (!list?.users || list.users.length < 1000) break;
-    }
-    if (!user) {
-      const { data, error } = await admin.auth.admin.createUser({
-        email: DEMO_EMAIL, password, email_confirm: true,
-        user_metadata: { first_name: "Compte", last_name: "Démo" },
+      if (!user) {
+        const { data, error } = await admin.auth.admin.createUser({
+          email: DEMO_EMAIL, password, email_confirm: true,
+          user_metadata: { first_name: "Compte", last_name: "Démo" },
+        });
+        if (error) throw error;
+        user = data.user;
+      } else {
+        const { error } = await admin.auth.admin.updateUserById(user.id, { password });
+        if (error) throw error;
+      }
+      // Never grant admin to the demo account: admin can read every user's data.
+      const { error: roleError } = await admin.from("user_roles").delete().eq("user_id", user.id).eq("role", "admin");
+      if (roleError) throw roleError;
+
+      const { data: last, error: lastError } = await admin.from("app_runtime_config").select("value").eq("key", "demo_last_reset").maybeSingle();
+      if (lastError) throw lastError;
+      if (!last || Date.now() - new Date(last.value).getTime() > RESET_MINUTES * 60000) {
+        await seed(admin, user.id);
+      }
+
+      const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+      if (!anonKey) throw new Error("Supabase anon key is not configured");
+      const anon = createClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
       });
+      const { data: s, error } = await anon.auth.signInWithPassword({ email: DEMO_EMAIL, password });
       if (error) throw error;
-      user = data.user;
-    } else {
-      await admin.auth.admin.updateUserById(user.id, { password });
+      if (!s.session) throw new Error("Demo sign-in did not return a session");
+      return json({ access_token: s.session.access_token, refresh_token: s.session.refresh_token });
+    } finally {
+      const { error: unlockError } = await admin.rpc("release_demo_login_lock", {
+        p_lock_token: lockToken,
+      });
+      if (unlockError) console.error("Demo login lock release failed:", unlockError.message);
     }
-    // Never grant admin to the demo account: admin can read every user's data.
-    await admin.from("user_roles").delete().eq("user_id", user.id).eq("role", "admin");
-
-    const { data: last } = await admin.from("app_runtime_config").select("value").eq("key", "demo_last_reset").maybeSingle();
-    if (!last || Date.now() - new Date(last.value).getTime() > RESET_MINUTES * 60000) {
-      await seed(admin, user.id);
-    }
-
-    const anon = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!);
-    const { data: s, error } = await anon.auth.signInWithPassword({ email: DEMO_EMAIL, password });
-    if (error) throw error;
-    return json({ access_token: s.session!.access_token, refresh_token: s.session!.refresh_token });
   } catch (e) {
     console.error(e);
     return json({ error: "Démo indisponible" }, 500);
