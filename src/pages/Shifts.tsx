@@ -113,10 +113,10 @@ const Shifts = () => {
       return;
     }
     const requestId = ++requestVersion.current;
-    const [{ data: shiftsData, error: shiftsError }, { data: vehiclesData, error: vehiclesError }] = await Promise.all([
-      (supabase as any).from("shifts").select("*, vehicles(model, plate_number)").eq("company_id", companyId).order("created_at", { ascending: false }).limit(50),
-      (supabase as any).from("vehicles").select("id, model, plate_number, mileage").eq("company_id", companyId),
-    ]);
+    let shiftsQuery = (supabase as any).from("shifts").select("*, vehicles(model, plate_number)").eq("company_id", companyId).order("created_at", { ascending: false }).limit(50);
+    let vehiclesQuery = (supabase as any).from("vehicles").select("id, model, plate_number, mileage").eq("company_id", companyId);
+    if (fleetId) { shiftsQuery = shiftsQuery.eq("fleet_id", fleetId); vehiclesQuery = vehiclesQuery.eq("fleet_id", fleetId); }
+    const [{ data: shiftsData, error: shiftsError }, { data: vehiclesData, error: vehiclesError }] = await Promise.all([shiftsQuery, vehiclesQuery]);
     if (requestId !== requestVersion.current) return;
     if (shiftsError || vehiclesError) {
       toast({ title: t("common.error"), description: shiftsError?.message ?? vehiclesError?.message, variant: "destructive" });
