@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS public.demo_login_rate_limits (
 
 REVOKE ALL ON TABLE public.demo_login_rate_limits FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE public.demo_login_rate_limits TO service_role;
+ALTER TABLE public.demo_login_rate_limits ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS demo_login_rate_limits_window_idx ON public.demo_login_rate_limits (window_started_at);
 
 CREATE OR REPLACE FUNCTION public.consume_demo_login_rate_limit(
