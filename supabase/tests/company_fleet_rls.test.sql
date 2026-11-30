@@ -64,9 +64,9 @@ SELECT is((SELECT count(*)::int FROM public.fleets), 1, 'second manager sees onl
 SELECT is((SELECT count(*)::int FROM public.vehicles), 1, 'second manager cannot read company A vehicles');
 
 SELECT throws_ok(
-  $INSERT INTO public.fleet_memberships (fleet_id, user_id)
+  $$INSERT INTO public.fleet_memberships (fleet_id, user_id)
     VALUES ('30000000-0000-4000-8000-000000000003',
-            '10000000-0000-4000-8000-000000000003')$,
+            '10000000-0000-4000-8000-000000000003')$$,
   '23514',
   'fleet manager cannot be assigned fleets from a second company'
 );
@@ -102,8 +102,8 @@ SELECT is((SELECT count(*)::int FROM public.vehicles), 3, 'admin sees every vehi
 -- Authenticated users cannot promote themselves or assign their own roles.
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
 SELECT throws_ok(
-  $INSERT INTO public.user_roles (user_id, role)
-    VALUES ('10000000-0000-4000-8000-000000000003', 'admin')$,
+  $$INSERT INTO public.user_roles (user_id, role)
+    VALUES ('10000000-0000-4000-8000-000000000003', 'admin')$$,
   '42501',
   'fleet manager cannot self-promote to admin'
 );
