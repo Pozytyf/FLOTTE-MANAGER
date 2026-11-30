@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,6 +45,7 @@ interface Driver {
 
 const Documents = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const { toast } = useToast();
   const { t } = useTranslation();
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
@@ -65,17 +67,17 @@ const Documents = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const fetchAll = useCallback(async () => {
-    if (!user) return;
+    if (!user || !companyId) return;
     const [{ data: docs }, { data: vehs }, { data: drvs }] = await Promise.all([
-      supabase.from("documents").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("vehicles").select("id, model, plate_number").eq("user_id", user.id),
-      supabase.from("drivers").select("id, first_name, last_name").eq("user_id", user.id),
+      (supabase as any).from("documents").select("*").eq("company_id", companyId).order("created_at", { ascending: false }),
+      (supabase as any).from("vehicles").select("id, model, plate_number").eq("company_id", companyId),
+      (supabase as any).from("drivers").select("id, first_name, last_name").eq("company_id", companyId),
     ]);
     setDocuments((docs ?? []) as DocumentRecord[]);
     setVehicles(vehs || []);
     setDrivers(drvs || []);
     setLoading(false);
-  }, [user]);
+  }, [user, companyId, fleetId]);
 
   useEffect(() => {
     if (user) {
@@ -122,8 +124,8 @@ const Documents = () => {
 
       const { data: urlData } = await supabase.storage.from("documents").createSignedUrl(filePath, 60 * 60 * 24 * 365);
 
-      const { error: insertError } = await supabase.from("documents").insert({
-        user_id: user.id,
+      const { error: insertError } = await (supabase as any).from("documents").insert({
+        user_id: user.id,\n        company_id: companyId,\n        fleet_id: fleetId,
         doc_type: formData.doc_type,
         name: formData.name || selectedFile.name,
         file_url: urlData?.signedUrl || "",
@@ -152,7 +154,7 @@ const Documents = () => {
     if (deleteFilePath) {
       await supabase.storage.from("documents").remove([deleteFilePath]);
     }
-    await supabase.from("documents").delete().eq("id", deleteId);
+    await (supabase as any).from("documents").delete().eq("id", deleteId);
     toast({ title: t("common.success"), description: t("documents.docDeleted") });
     void fetchAll();
     setDeleteId(null);
