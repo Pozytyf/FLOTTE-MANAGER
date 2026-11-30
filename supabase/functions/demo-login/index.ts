@@ -1,4 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import type { Database } from "../../src/integrations/supabase/types.ts";
 import { corsHeaders, json } from "../_shared/plans.ts";
 import { hashClientAddress, getClientAddress } from "../_shared/rateLimit.ts";
 
@@ -18,8 +19,8 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
 const daysAhead = (n: number) => daysAgo(-n);
 
-async function seed(admin: any, uid: string) {
-  for (const t of ["documents", "invoices", "recurring_expenses", "maintenance", "expenses", "incomes", "shifts"]) {
+async function seed(admin: SupabaseClient<Database>, uid: string) {
+  for (const t of ["documents", "invoices", "recurring_expenses", "maintenance", "expenses", "incomes", "shifts"] as const) {
     await checked(`clear ${t}`, admin.from(t).delete().eq("user_id", uid));
   }
   await checked("detach demo drivers", admin.from("drivers").update({ assigned_vehicle_id: null }).eq("user_id", uid));
@@ -90,7 +91,7 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!url || !serviceRoleKey) return json({ error: "Démo indisponible" }, 503);
 
-    const admin: any = createClient(url, serviceRoleKey, {
+    const admin = createClient<Database>(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const clientAddress = getClientAddress(req.headers);
