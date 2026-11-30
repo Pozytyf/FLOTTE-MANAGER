@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import type { Database } from "../../src/integrations/supabase/types.ts";
+import type { Database } from "../../../src/integrations/supabase/types.ts";
 import { corsHeaders, json } from "../_shared/plans.ts";
 import { hashClientAddress, getClientAddress } from "../_shared/rateLimit.ts";
 
