@@ -59,3 +59,13 @@
 - [ ] Vérifier la synchronisation hors ligne et les conflits sur plusieurs sessions.
 - [ ] Auditer les calculs de rentabilité, exports, facturation et alertes avec jeux de données métier.
 - [ ] Tests end-to-end sur les flux réels et les intégrations avant déclaration de disponibilité.
+
+## Phase 1 — validation complémentaire (30/11/2026)
+- [x] Tests de la file hors ligne : isolation utilisateur, arrêt lors d'un changement de compte, backoff, doublons d'insertion et protection du propriétaire.
+- [x] Limitation persistante de l'endpoint public demo-login (30 appels / 10 minutes / adresse hachée).
+- [x] Dernière CI verte : installation Bun, TypeScript, ESLint, tests unitaires et build de production.
+- [ ] Validation SQL sur un environnement Supabase de développement.
+- [ ] Déploiement contrôlé des migrations et Edge Functions après validation sur l'environnement de test.
+- [ ] Revue RLS complète avec deux comptes réels et tests négatifs d'accès croisé.
+
+**Blocage externe identifié :** le projet configuré dans `supabase/config.toml` (`ebvvlyjbvkuqqztqqyty`) renvoie un refus d'autorisation via la connexion Supabase disponible. Aucune migration ni Edge Function n'a été déployée sur un environnement distant.
