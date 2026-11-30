@@ -122,7 +122,7 @@ BEGIN
     RAISE EXCEPTION 'shift_not_found' USING ERRCODE = 'P0002';
   END IF;
 
-  v_allowed := v_shift.user_id = v_uid OR private.is_platform_admin()
+  v_allowed := (v_shift.company_id IS NULL AND v_shift.user_id = v_uid) OR private.is_platform_admin()
     OR private.can_access_company(v_shift.company_id)
     OR private.can_access_fleet(v_shift.fleet_id)
     OR private.is_current_driver_shift_in_tenant(
