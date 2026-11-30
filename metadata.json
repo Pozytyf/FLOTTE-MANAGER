@@ -1,0 +1,6 @@
+{
+  "name": "VTC Manager",
+  "description": "Application complète de gestion pour conducteurs et flottes VTC : recettes, dépenses, maintenance, GPS, facturation et statistiques.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,6 @@
+project_id = "ebvvlyjbvkuqqztqqyty"
+[functions.cinetpay-webhook]
+verify_jwt = false
+
+[functions.demo-login]
+verify_jwt = false
