@@ -381,7 +381,7 @@ const VehicleGps = () => {
     ? pending.points.map((p) => ({
         latitude: p.latitude,
         longitude: p.longitude,
-        recorded_at: p.recordedAt,
+        recorded_at: p.recorded_at,
       }))
     : savedPoints;
 

@@ -14,6 +14,7 @@ describe("security audit PoC & regression tests", () => {
   it("blocks untrusted external, credential-bearing, or non-https return URLs (open redirect)", () => {
     // Attack payloads
     expect(isSafeReturnUrl("https://evil.example/phish")).toBe(false);
+    expect(isSafeReturnUrl("https://another-app.lovable.app/phish")).toBe(false);
     expect(isSafeReturnUrl("https://vtcmanager.lovable.app.evil.example/")).toBe(false);
     expect(isSafeReturnUrl("javascript:alert(1)")).toBe(false);
     expect(isSafeReturnUrl("https://attacker@vtcmanager.lovable.app/settings")).toBe(false);

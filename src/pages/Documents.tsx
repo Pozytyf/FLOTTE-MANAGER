@@ -101,7 +101,7 @@ const Documents = () => {
     if (!user || !selectedFile) return;
 
     const validation = validateDocumentUpload(selectedFile);
-    if (!validation.ok) {
+    if ("reason" in validation) {
       toast({
         title: t("common.error"),
         description:

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useAlerts } from "@/hooks/useAlerts";
@@ -145,7 +145,7 @@ const getStartDateForPeriod = (period: string): Date => {
 
 const Dashboard = () => {
   const { user } = useAuth();
-  const { alerts } = useAlerts();
+  const { alerts, error: alertsError } = useAlerts();
   const { t, i18n } = useTranslation();
   const dateFnsLocale = normalizeLanguage(i18n.language) === "fr" ? fr : enUS;
 
@@ -159,6 +159,8 @@ const Dashboard = () => {
   const [chartData, setChartData] = useState<ChartPoint[]>([]);
   const [dailyReport, setDailyReport] = useState<DailyReportRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const dashboardRequestVersion = useRef(0);
   const [filterPeriod, setFilterPeriod] = useState("7");
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [detailData, setDetailData] = useState<DetailData | null>(null);
@@ -171,7 +173,20 @@ const Dashboard = () => {
   );
   const [customizerOpen, setCustomizerOpen] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Clear the previous account's dashboard synchronously before paint.
+    dashboardRequestVersion.current += 1;
+    setStats({ todayIncome: 0, weekIncome: 0, monthIncome: 0, monthExpenses: 0, netProfit: 0 });
+    setChartData([]);
+    setDailyReport([]);
+    setAllIncomes([]);
+    setAllExpenses([]);
+    setMonthlyRevenueData([]);
+    setExpenseByCategoryData([]);
+    setDetailData(null);
+    setDetailDialogOpen(false);
+    setDashboardError(null);
+    setLoading(!!user?.id);
     setWidgetLayout(loadDashboardLayout("admin", user?.id));
   }, [user?.id]);
 
@@ -316,8 +331,14 @@ const Dashboard = () => {
   );
 
   const fetchDashboardData = useCallback(async () => {
-    if (!user) return;
+    const requestId = ++dashboardRequestVersion.current;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setDashboardError(null);
+    try {
     const today = new Date();
     const weekStart = startOfWeek(today, { locale: dateFnsLocale });
     const monthStart = startOfMonth(today);
@@ -328,7 +349,7 @@ const Dashboard = () => {
     if (twelveMonthsAgo < earliestDate) earliestDate = twelveMonthsAgo;
     const earliestDateStr = format(earliestDate, "yyyy-MM-dd");
 
-    const [{ data: incomes }, { data: expenses }] = await Promise.all([
+    const [incomeResult, expenseResult] = await Promise.all([
       supabase
         .from("incomes")
         .select("id, date, amount")
@@ -343,8 +364,16 @@ const Dashboard = () => {
         .order("date", { ascending: false }),
     ]);
 
-    const incomeRows = (incomes || []) as DashboardIncome[];
-    const expenseRows = (expenses || []) as DashboardExpense[];
+    if (requestId !== dashboardRequestVersion.current) return;
+    if (incomeResult.error || expenseResult.error) {
+      console.error("Dashboard data query failed:", incomeResult.error ?? expenseResult.error);
+      setDashboardError("Impossible de charger les données du tableau de bord. Réessayez.");
+      setLoading(false);
+      return;
+    }
+
+    const incomeRows = (incomeResult.data || []) as DashboardIncome[];
+    const expenseRows = (expenseResult.data || []) as DashboardExpense[];
 
     setAllIncomes(incomeRows);
     setAllExpenses(expenseRows);
@@ -399,6 +428,12 @@ const Dashboard = () => {
       .map((day) => ({ ...day, net: day.recettes - day.dépenses }));
     setDailyReport(dailyReportData);
     setLoading(false);
+    } catch (error) {
+      if (requestId !== dashboardRequestVersion.current) return;
+      console.error("Dashboard data loading failed:", error);
+      setDashboardError("Impossible de charger les données du tableau de bord. Réessayez.");
+      setLoading(false);
+    }
   }, [
     user,
     dateFnsLocale,
@@ -603,6 +638,13 @@ const Dashboard = () => {
   const renderSection = (sectionId: string) => {
     switch (sectionId) {
       case "alerts":
+        if (alertsError) {
+          return (
+            <Card key="alerts-error" role="alert" className="border-destructive/40">
+              <CardContent className="p-4 text-sm text-destructive">{alertsError}</CardContent>
+            </Card>
+          );
+        }
         if (alerts.length === 0) return null;
         return (
           <div key="alerts" className="space-y-2">
@@ -890,6 +932,11 @@ const Dashboard = () => {
         description={t("seo.dashboard")}
         path="/"
       />
+      {dashboardError && (
+        <Card role="alert" className="border-destructive/40">
+          <CardContent className="p-4 text-sm text-destructive">{dashboardError}</CardContent>
+        </Card>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground">{t("dashboard.title")}</h1>

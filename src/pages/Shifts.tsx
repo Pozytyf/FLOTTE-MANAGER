@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
@@ -72,6 +72,8 @@ interface Vehicle {
 
 const Shifts = () => {
   const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const requestVersion = useRef(0);
   const { toast } = useToast();
   const { t, i18n } = useTranslation();
   const dateFnsLocale = normalizeLanguage(i18n.language) === "fr" ? fr : enUS;
@@ -101,40 +103,65 @@ const Shifts = () => {
   const [endInspectionDone, setEndInspectionDone] = useState<VehicleInspection | null>(null);
 
   const fetchData = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
+      setShifts([]);
+      setVehicles([]);
+      setActiveShift(null);
       setLoading(false);
       return;
     }
-    const [{ data: shiftsData }, { data: vehiclesData }] = await Promise.all([
-      supabase
-        .from("shifts")
-        .select("*, vehicles(model, plate_number)")
-        .order("created_at", { ascending: false })
-        .limit(50),
-      supabase.from("vehicles").select("id, model, plate_number, mileage"),
+    const requestId = ++requestVersion.current;
+    const [{ data: shiftsData, error: shiftsError }, { data: vehiclesData, error: vehiclesError }] = await Promise.all([
+      supabase.from("shifts").select("*, vehicles(model, plate_number)").eq("user_id", userId).order("created_at", { ascending: false }).limit(50),
+      supabase.from("vehicles").select("id, model, plate_number, mileage").eq("user_id", userId),
     ]);
-    setShifts(shiftsData || []);
-    setVehicles(vehiclesData || []);
-    const active = (shiftsData || []).find((s) => s.status === "active");
-    setActiveShift(active || null);
-    setLoading(false);
-  }, [user]);
-
-  useEffect(() => {
-    if (user) {
-      void fetchData();
+    if (requestId !== requestVersion.current) return;
+    if (shiftsError || vehiclesError) {
+      toast({ title: t("common.error"), description: shiftsError?.message ?? vehiclesError?.message, variant: "destructive" });
+      setShifts([]);
+      setVehicles([]);
+      setActiveShift(null);
     } else {
-      setLoading(false);
+      setShifts(shiftsData || []);
+      setVehicles(vehiclesData || []);
+      const active = (shiftsData || []).find((s) => s.status === "active");
+      setActiveShift(active || null);
     }
-  }, [user, fetchData]);
+    setLoading(false);
+  }, [userId, toast, t]);
+
+  useLayoutEffect(() => {
+    requestVersion.current += 1;
+    setShifts([]);
+    setVehicles([]);
+    setActiveShift(null);
+    setEditingShift(null);
+    setDeleteId(null);
+    setStartDialogOpen(false);
+    setEndDialogOpen(false);
+    setEditDialogOpen(false);
+    setInspectionDialogOpen(false);
+    setSelectedVehicle("");
+    setStartMileage("");
+    setEndMileage("");
+    setTotalRevenue("");
+    setFuelCost("");
+    setNotes("");
+    setStartInspectionDone(null);
+    setEndInspectionDone(null);
+    setLoading(Boolean(userId));
+    if (userId) void fetchData();
+    else setLoading(false);
+    return () => { requestVersion.current += 1; };
+  }, [userId, fetchData]);
 
   const handleStartShift = async () => {
     if (!selectedVehicle || !startMileage) {
       toast({ title: t("common.error"), description: t("shifts.selectVehicle"), variant: "destructive" });
       return;
     }
-    const mileage = parseInt(startMileage, 10);
-    if (isNaN(mileage) || mileage < 0) {
+    const mileage = Number(startMileage);
+    if (!Number.isInteger(mileage) || mileage < 0) {
       toast({ title: t("common.error"), description: t("shifts.invalidStartMileage"), variant: "destructive" });
       return;
     }
@@ -142,37 +169,27 @@ const Shifts = () => {
       ? formatInspectionSummary(startInspectionDone)
       : null;
 
-    const { data, error } = await supabase
-      .from("shifts")
-      .insert({
-        user_id: user?.id,
-        vehicle_id: selectedVehicle,
-        start_mileage: mileage,
-        status: "active",
-        notes: initialNotes,
-      })
-      .select("*, vehicles(model, plate_number)")
-      .single();
+    const { data: startResult, error } = await supabase.rpc("start_shift", {
+      p_vehicle_id: selectedVehicle,
+      p_start_mileage: mileage,
+      p_notes: initialNotes,
+    });
 
-    if (error) {
+    const result = startResult as unknown as { status?: string; shift?: Omit<Shift, "vehicles"> } | null;
+    if (error || result?.status !== "started" || !result.shift?.id) {
+      console.error("Atomic shift start failed:", error?.message ?? "unexpected RPC response");
       toast({ title: t("common.error"), description: t("shifts.cannotStart"), variant: "destructive" });
       return;
     }
-    const { error: vehicleError } = await supabase
-      .from("vehicles")
-      .update({ mileage })
-      .eq("id", selectedVehicle);
-    if (vehicleError) {
-      toast({
-        title: t("shifts.closeWarningTitle"),
-        description: t("shifts.vehicleMileageNotUpdated"),
-        variant: "destructive",
-      });
-    } else {
-      triggerAlertsRefresh();
-    }
-    setActiveShift(data);
-    setShifts((prev) => [data, ...prev]);
+
+    const selected = vehicles.find((vehicle) => vehicle.id === selectedVehicle);
+    const startedShift: Shift = {
+      ...result.shift,
+      vehicles: selected ? { model: selected.model, plate_number: selected.plate_number } : undefined,
+    };
+    triggerAlertsRefresh();
+    setActiveShift(startedShift);
+    setShifts((prev) => [startedShift, ...prev]);
     setStartDialogOpen(false);
     resetForm();
     toast({ title: t("shifts.shiftStarted"), description: t("shifts.goodWork") });
@@ -292,6 +309,7 @@ const Shifts = () => {
         notes: notes || null,
       })
       .eq("id", editingShift.id)
+      .eq("user_id", userId ?? "")
       .select("*, vehicles(model, plate_number)")
       .single();
     if (error) {
@@ -307,7 +325,7 @@ const Shifts = () => {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await supabase.from("shifts").delete().eq("id", deleteId);
+    const { error } = await supabase.from("shifts").delete().eq("id", deleteId).eq("user_id", userId ?? "");
     if (!error) setShifts((prev) => prev.filter((s) => s.id !== deleteId));
     setDeleteId(null);
   };

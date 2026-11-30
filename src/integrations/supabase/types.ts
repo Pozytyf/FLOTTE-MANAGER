@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.17"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
@@ -26,6 +26,45 @@ export type Database = {
         Update: {
           key?: string
           value?: string
+        }
+        Relationships: []
+      }
+      demo_login_lock: {
+        Row: {
+          lock_token: string
+          lock_until: string
+          singleton: boolean
+        }
+        Insert: {
+          lock_token: string
+          lock_until: string
+          singleton?: boolean
+        }
+        Update: {
+          lock_token?: string
+          lock_until?: string
+          singleton?: boolean
+        }
+        Relationships: []
+      }
+      demo_login_rate_limits: {
+        Row: {
+          key_hash: string
+          request_count: number
+          updated_at: string
+          window_started_at: string
+        }
+        Insert: {
+          key_hash: string
+          request_count?: number
+          updated_at?: string
+          window_started_at?: string
+        }
+        Update: {
+          key_hash?: string
+          request_count?: number
+          updated_at?: string
+          window_started_at?: string
         }
         Relationships: []
       }
@@ -378,7 +417,9 @@ export type Database = {
       }
       notification_log: {
         Row: {
+          attempts: number
           channel: string
+          claimed_at: string | null
           created_at: string
           error: string | null
           id: string
@@ -388,7 +429,9 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          attempts?: number
           channel: string
+          claimed_at?: string | null
           created_at?: string
           error?: string | null
           id?: string
@@ -398,7 +441,9 @@ export type Database = {
           user_id: string
         }
         Update: {
+          attempts?: number
           channel?: string
+          claimed_at?: string | null
           created_at?: string
           error?: string | null
           id?: string
@@ -980,7 +1025,21 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      acquire_demo_login_lock: {
+        Args: { p_lease_seconds?: number; p_lock_token: string }
+        Returns: boolean
+      }
       call_notification_function: { Args: { p_body: Json }; Returns: undefined }
+      claim_notification_delivery: {
+        Args: {
+          p_channel: string
+          p_kind: string
+          p_lease_seconds?: number
+          p_ref_key: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       close_shift: {
         Args: {
           p_day: string
@@ -991,6 +1050,14 @@ export type Database = {
           p_shift_id: string
         }
         Returns: Json
+      }
+      consume_demo_login_rate_limit: {
+        Args: {
+          p_key_hash: string
+          p_limit?: number
+          p_window_seconds?: number
+        }
+        Returns: boolean
       }
       effective_plan: { Args: { _user_id: string }; Returns: string }
       has_role: {
@@ -1012,6 +1079,10 @@ export type Database = {
         Returns: Json
       }
       plan_vehicle_limit: { Args: { _plan: string }; Returns: number }
+      process_cinetpay_payment: {
+        Args: { p_provider_payload: Json; p_transaction_id: string }
+        Returns: Json
+      }
       process_recurring_expenses: { Args: never; Returns: number }
       recurring_due_date: {
         Args: { p_frequency: string; p_index: number; p_start: string }
@@ -1019,6 +1090,18 @@ export type Database = {
       }
       register_teltonika_device: {
         Args: { p_imei: string; p_vehicle_id: string }
+        Returns: Json
+      }
+      release_demo_login_lock: {
+        Args: { p_lock_token: string }
+        Returns: boolean
+      }
+      start_shift: {
+        Args: {
+          p_notes?: string
+          p_start_mileage: number
+          p_vehicle_id: string
+        }
         Returns: Json
       }
       unregister_teltonika_device: {

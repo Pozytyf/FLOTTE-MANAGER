@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { triggerAlertsRefresh } from "@/hooks/useAlerts";
@@ -88,6 +88,8 @@ const DEFAULT_NOTIF_PREFS: NotificationPreferences = {
 
 const Settings = () => {
   const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const requestVersion = useRef(0);
   const { toast } = useToast();
   const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
@@ -110,73 +112,78 @@ const Settings = () => {
   });
 
   const fetchData = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       setLoading(false);
       return;
     }
-
+    const requestId = ++requestVersion.current;
     const [{ data: profileData }, { data: alertData }, { data: notifData }] =
       await Promise.all([
-        supabase.from("profiles").select("*").eq("user_id", user.id).maybeSingle(),
-        supabase.from("user_alert_settings").select("*").eq("user_id", user.id).maybeSingle(),
-        supabase.from("notification_preferences").select("*").eq("user_id", user.id).maybeSingle(),
+        supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
+        supabase.from("user_alert_settings").select("*").eq("user_id", userId).maybeSingle(),
+        supabase.from("notification_preferences").select("*").eq("user_id", userId).maybeSingle(),
       ]);
+    if (requestId !== requestVersion.current) return;
 
-    if (profileData) {
-      setProfile(profileData);
-      setFormData({
-        first_name: profileData.first_name || "",
-        last_name: profileData.last_name || "",
-      });
-    }
-
-    if (alertData) {
-      setAlertSettings({
-        oil_change_alert_days: alertData.oil_change_alert_days ?? 7,
-        insurance_alert_days: alertData.insurance_alert_days ?? 30,
-        inspection_alert_days: alertData.inspection_alert_days ?? 30,
-        license_alert_days: alertData.license_alert_days ?? 30,
-        push_enabled: alertData.push_enabled ?? false,
-      });
-    }
-
-    if (notifData) {
-      setNotifPrefs({
-        email_enabled: notifData.email_enabled,
-        notification_email: notifData.notification_email || "",
-        whatsapp_enabled: notifData.whatsapp_enabled,
-        whatsapp_number: notifData.whatsapp_number || "",
-        notify_income: notifData.notify_income,
-        notify_payment_reminder: notifData.notify_payment_reminder,
-        notify_payment_late: notifData.notify_payment_late,
-        notify_documents: notifData.notify_documents,
-        notify_insurance: notifData.notify_insurance,
-        notify_inspection: notifData.notify_inspection,
-        notify_oil_change: notifData.notify_oil_change,
-        notify_recurring: notifData.notify_recurring,
-        payment_frequency: notifData.payment_frequency === "daily" ? "daily" : "weekly",
-        payment_weekday: notifData.payment_weekday ?? 1,
-        recurring_reminder_days: notifData.recurring_reminder_days ?? 3,
-      });
-    }
-
+    setProfile(profileData ?? null);
+    setFormData({
+      first_name: profileData?.first_name || "",
+      last_name: profileData?.last_name || "",
+    });
+    setAlertSettings({
+      oil_change_alert_days: alertData?.oil_change_alert_days ?? 7,
+      insurance_alert_days: alertData?.insurance_alert_days ?? 30,
+      inspection_alert_days: alertData?.inspection_alert_days ?? 30,
+      license_alert_days: alertData?.license_alert_days ?? 30,
+      push_enabled: alertData?.push_enabled ?? false,
+    });
+    setNotifPrefs(notifData ? {
+      email_enabled: notifData.email_enabled,
+      notification_email: notifData.notification_email || "",
+      whatsapp_enabled: notifData.whatsapp_enabled,
+      whatsapp_number: notifData.whatsapp_number || "",
+      notify_income: notifData.notify_income,
+      notify_payment_reminder: notifData.notify_payment_reminder,
+      notify_payment_late: notifData.notify_payment_late,
+      notify_documents: notifData.notify_documents,
+      notify_insurance: notifData.notify_insurance,
+      notify_inspection: notifData.notify_inspection,
+      notify_oil_change: notifData.notify_oil_change,
+      notify_recurring: notifData.notify_recurring,
+      payment_frequency: notifData.payment_frequency === "daily" ? "daily" : "weekly",
+      payment_weekday: notifData.payment_weekday ?? 1,
+      recurring_reminder_days: notifData.recurring_reminder_days ?? 3,
+    } : DEFAULT_NOTIF_PREFS);
     setLoading(false);
-  }, [user]);
+  }, [userId]);
 
-  useEffect(() => {
-    if (user) {
-      void fetchData();
-    } else {
-      setLoading(false);
-    }
-  }, [user, fetchData]);
+  // Remove the previous account's profile and preferences before paint.
+  useLayoutEffect(() => {
+    requestVersion.current += 1;
+    setProfile(null);
+    setFormData({ first_name: "", last_name: "" });
+    setAlertSettings({
+      oil_change_alert_days: 7,
+      insurance_alert_days: 30,
+      inspection_alert_days: 30,
+      license_alert_days: 30,
+      push_enabled: false,
+    });
+    setNotifPrefs(DEFAULT_NOTIF_PREFS);
+    setLoading(Boolean(userId));
+    if (userId) void fetchData();
+    else setLoading(false);
+    return () => {
+      requestVersion.current += 1;
+    };
+  }, [userId, fetchData]);
 
   const handleAvatarUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file || !user) return;
 
     const validation = validateAvatarUpload(file);
-    if (!validation.ok) {
+    if ("reason" in validation) {
       toast({
         title: t("common.error"),
         description:

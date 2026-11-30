@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { visibleScopedCacheState } from "@/lib/scopedCache";
 import {
   enqueueChange,
   migrateLegacyQueue,
@@ -28,8 +29,14 @@ export function useOfflineCache<T>(
 ) {
   const { user } = useAuth();
   const scopedKey = `${user?.id ?? "anon"}_${key}`;
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [cacheState, setCacheState] = useState<{ key: string; data: T | null; loading: boolean }>({
+    key: scopedKey,
+    data: null,
+    loading: true,
+  });
+  // Never render the previous account's cached data during the render that
+  // observes an account switch; effects run only after that render.
+  const visibleState = visibleScopedCacheState(cacheState, scopedKey);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
   useEffect(() => {
@@ -50,13 +57,17 @@ export function useOfflineCache<T>(
   useEffect(() => {
     let active = true;
     const loadData = async () => {
-      setLoading(true);
+      setCacheState((previous) => ({
+        key: scopedKey,
+        data: previous.key === scopedKey ? previous.data : null,
+        loading: true,
+      }));
 
       const cached = getFromCache<T>(scopedKey);
       if (cached && active) {
-        setData(cached);
+        setCacheState({ key: scopedKey, data: cached, loading: true });
         if (isOffline) {
-          setLoading(false);
+          setCacheState({ key: scopedKey, data: cached, loading: false });
           return;
         }
       }
@@ -65,7 +76,7 @@ export function useOfflineCache<T>(
         try {
           const freshData = await fetchFn();
           if (active) {
-            setData(freshData);
+            setCacheState({ key: scopedKey, data: freshData, loading: true });
             saveToCache(scopedKey, freshData);
           }
         } catch {
@@ -76,7 +87,9 @@ export function useOfflineCache<T>(
       }
 
       if (active) {
-        setLoading(false);
+        setCacheState((previous) => previous.key === scopedKey
+          ? { ...previous, loading: false }
+          : previous);
       }
     };
 
@@ -89,18 +102,20 @@ export function useOfflineCache<T>(
 
   const refresh = useCallback(async () => {
     if (isOffline) return;
-    setLoading(true);
+    setCacheState({ key: scopedKey, data: visibleState.data, loading: true });
     try {
       const freshData = await fetchFn();
-      setData(freshData);
+      setCacheState({ key: scopedKey, data: freshData, loading: true });
       saveToCache(scopedKey, freshData);
     } catch (error) {
       console.error("Error refreshing data:", error);
     }
-    setLoading(false);
-  }, [fetchFn, isOffline, scopedKey]);
+    setCacheState((previous) => previous.key === scopedKey
+      ? { ...previous, loading: false }
+      : previous);
+  }, [fetchFn, isOffline, scopedKey, visibleState.data]);
 
-  return { data, loading, isOffline, refresh };
+  return { data: visibleState.data, loading: visibleState.loading, isOffline, refresh };
 }
 
 function getFromCache<T>(key: string): T | null {

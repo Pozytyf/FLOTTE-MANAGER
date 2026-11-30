@@ -308,7 +308,7 @@ export function computeAlerts(
   for (const doc of input.documents) {
     if (!doc.expiry_date) continue;
     const d = daysUntil(doc.expiry_date, today);
-    if (d <= (doc.alert_days || 30)) {
+    if (d <= validDays(doc.alert_days, 30)) {
       list.push({
         id: `doc-${doc.id}`,
         type: "document",

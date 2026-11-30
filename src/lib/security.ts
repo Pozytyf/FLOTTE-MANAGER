@@ -1,8 +1,4 @@
-const DEFAULT_ALLOWED_HOST_SUFFIXES = [
-  ".lovable.app",
-  ".lovableproject.com",
-  ".scf.usercontent.goog",
-];
+const DEFAULT_ALLOWED_ORIGINS = ["https://vtcmanager.lovable.app"];
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
@@ -36,7 +32,7 @@ export function isSafeReturnUrl(rawUrl: string, allowedOrigins: string[] = []): 
     return true;
   }
 
-  for (const candidate of allowedOrigins) {
+  for (const candidate of [...DEFAULT_ALLOWED_ORIGINS, ...allowedOrigins]) {
     if (!candidate) continue;
     try {
       const allowedUrl = new URL(candidate);
@@ -48,9 +44,7 @@ export function isSafeReturnUrl(rawUrl: string, allowedOrigins: string[] = []): 
     }
   }
 
-  return DEFAULT_ALLOWED_HOST_SUFFIXES.some(
-    (suffix) => host === suffix.slice(1) || host.endsWith(suffix)
-  );
+  return false;
 }
 
 /**
