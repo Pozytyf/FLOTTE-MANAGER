@@ -43,3 +43,19 @@
 - [ ] Tester les synchronisations hors ligne, conflits et changements de compte.
 - [ ] Auditer calculs financiers, GPS, alertes et parcours métier.
 - [ ] Exécuter les validations complètes sur base de test et environnement déployé.
+
+## Remédiation CTO — phase 1 (30/11/2026)
+- [x] Branche dédiée et stratégie de livraison documentée.
+- [x] Résolution des rôles en mode fermé, sans réutilisation du rôle de l'ancien compte.
+- [x] Tests de non-régression sur les rôles.
+- [x] Validation stricte des montants et identifiants CinetPay, avec tests.
+- [x] Traitement atomique paiement + abonnement par RPC SQL idempotente.
+- [x] Vérification du propriétaire du shift et du véhicule dans la clôture ; écritures comptables conservant le propriétaire initial.
+- [x] CI GitHub : installation Bun verrouillée, typecheck, lint, tests et build.
+- [x] Corriger les erreurs de typage préexistantes détectées par la CI.
+- [ ] Appliquer et valider les migrations sur une base Supabase de test puis production.
+- [ ] Auditer et tester l'isolation réelle entre comptes et la portée du rôle administrateur global.
+- [ ] Durcir l'endpoint de démonstration (anti-abus, concurrence et gestion du compte partagé).
+- [ ] Vérifier la synchronisation hors ligne et les conflits sur plusieurs sessions.
+- [ ] Auditer les calculs de rentabilité, exports, facturation et alertes avec jeux de données métier.
+- [ ] Tests end-to-end sur les flux réels et les intégrations avant déclaration de disponibilité.
