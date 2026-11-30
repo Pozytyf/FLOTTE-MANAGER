@@ -1,5 +1,5 @@
 export function getClientAddress(headers: Headers): string {
-  const direct = headers.get("cf-connecting-ip") || headers.get("x-real-ip");
+  const direct = headers.get("cf-connecting-ip");
   if (direct?.trim()) return direct.trim();
   const hops = (headers.get("x-forwarded-for") ?? "").split(",").map((part) => part.trim()).filter(Boolean);
   return hops[hops.length - 1] ?? "unknown";
