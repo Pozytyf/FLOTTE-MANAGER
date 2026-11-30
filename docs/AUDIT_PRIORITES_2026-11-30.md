@@ -10,10 +10,10 @@ Périmètre : audit statique du code et des migrations présents sur la branche.
 
 | Domaine | Note | État | Motif principal |
 |---|---:|---|---|
-| RLS et permissions multi-comptes | **4,0/10** | Risque élevé / modèle à clarifier | Isolation par propriétaire présente, mais rôle `admin` global et absence de modèle d'organisation/tenant |
+| RLS et permissions multi-comptes | **4,5/10** | Risque élevé / modèle à clarifier | Isolation par propriétaire présente, mais rôle `admin` global et absence de modèle d'organisation/tenant |
 | Paiements, abonnements, factures et finances | **6,0/10** | Base technique correcte, intégration non prouvée | Vérification CinetPay et RPC atomique, mais dérive possible entre migrations Drizzle/Supabase et contrôles de factures côté client |
 | GPS, notifications, offline et performances | **6,0/10** | Améliorations appliquées, SQL non validé | Ingestion GPS et file offline structurées ; reprise des notifications défaillante et absence de tests de charge |
-| **Moyenne indicative** | **5,3/10** | **Non validé pour production** | Les validations réelles en base et avec les fournisseurs sont bloquantes |
+| **Moyenne indicative** | **5,5/10** | **Non validé pour production** | Les validations réelles en base et avec les fournisseurs sont bloquantes |
 
 ## 1. RLS et permissions multi-comptes — 4,0/10
 
