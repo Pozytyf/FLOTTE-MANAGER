@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Car, Clock, MapPin, Navigation, Radio, Wrench } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import {
   computeVehicleOilChangeMetrics,
   OIL_CHANGE_KM_THRESHOLD,
@@ -67,6 +68,7 @@ interface ImportRow {
 
 const GpsOverview = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
 
@@ -88,7 +90,7 @@ const GpsOverview = () => {
   );
 
   const fetchOverview = useCallback(async () => {
-    if (!user) {
+    if (!user || !companyId) {
       setLoading(false);
       return;
     }
@@ -97,18 +99,17 @@ const GpsOverview = () => {
       supabase
         .from("vehicles")
         .select("id, model, plate_number, mileage, next_oil_change")
-        .eq("user_id", user.id)
-        .order("model", { ascending: true }),
+        .eq("company_id", companyId),
       supabase
         .from("vehicle_gps_devices")
         .select("id, vehicle_id, imei, is_active, last_seen_at, last_latitude, last_longitude")
-        .eq("user_id", user.id),
+        .eq("company_id", companyId),
       supabase
         .from("vehicle_gps_imports")
         .select(
           "id, vehicle_id, file_name, source, started_at, ended_at, point_count, distance_km, mileage_added, created_at"
         )
-        .eq("user_id", user.id)
+        .eq("company_id", companyId)
         .order("created_at", { ascending: false })
         .limit(50),
       supabase
@@ -116,15 +117,15 @@ const GpsOverview = () => {
         .select(
           "id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km"
         )
-        .eq("user_id", user.id),
+        .eq("company_id", companyId),
     ]);
 
-    setVehicles(vehs || []);
-    setDevices(devs || []);
-    setImports(imps || []);
-    setMaintenances(maints || []);
+    const fleetScoped = (rows: any[] | null) => fleetId ? (rows ?? []).filter((row) => row.fleet_id === fleetId) : (rows ?? []);\n    setVehicles(fleetScoped(vehs) as VehicleRow[]);
+    setDevices(fleetScoped(devs) as DeviceRow[]);
+    setImports(fleetScoped(imps) as ImportRow[]);
+    setMaintenances(fleetScoped(maints) as AlertMaintenance[]);
     setLoading(false);
-  }, [user]);
+  }, [user, companyId, fleetId]);
 
   useEffect(() => {
     void fetchOverview();
@@ -158,7 +159,7 @@ const GpsOverview = () => {
     return () => {
       active = false;
     };
-  }, [selectedVehicleId, imports]);
+  }, [selectedVehicleId, imports, companyId, fleetId]);
 
   const vehicleMap = useMemo(() => {
     const map = new Map<string, VehicleRow>();
