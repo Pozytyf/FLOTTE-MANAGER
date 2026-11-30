@@ -10,8 +10,9 @@ CREATE OR REPLACE FUNCTION public.close_shift(
 )
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
-SET search_path = public
+-- The function performs cross-owner inserts only after explicit owner/admin checks.
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
