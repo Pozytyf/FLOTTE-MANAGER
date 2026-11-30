@@ -226,7 +226,7 @@ SELECT throws_ok(
 
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000005', true);
 SELECT is(
-  public.start_shift('40000000-0000-4000-8000-000000000001', 0, 'driver tenant test')->>'status',
+  public.start_shift('40000000-0000-4000-8000-000000000001', 1, 'driver tenant test')->>'status',
   'started',
   'linked driver can start a shift only with their assigned vehicle'
 );
