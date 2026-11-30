@@ -58,8 +58,7 @@ const Drivers = () => {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user || !companyId) return;
-      const { data, error } = await supabase
-        .from("drivers")
+      const { data, error } = await (supabase as any).from("drivers")
         .select("*")
         .eq("company_id", companyId)
         .order("created_at", { ascending: false });
@@ -79,8 +78,7 @@ const Drivers = () => {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user || !companyId) return;
-      const { data, error } = await supabase
-        .from("vehicles")
+      const { data, error } = await (supabase as any).from("vehicles")
         .select("id, model, plate_number")
         .eq("company_id", companyId);
       if (error) throw error;
@@ -101,23 +99,20 @@ const Drivers = () => {
     newVehicleId: string | null
   ) => {
     if (previousVehicleId && previousVehicleId !== newVehicleId) {
-      await supabase
-        .from("vehicles")
+      await (supabase as any).from("vehicles")
         .update({ assigned_driver_id: null })
         .eq("id", previousVehicleId);
     }
 
     if (newVehicleId) {
       // Clear this vehicle from any other driver record holding it
-      await supabase
-        .from("drivers")
+      await (supabase as any).from("drivers")
         .update({ assigned_vehicle_id: null })
         .eq("assigned_vehicle_id", newVehicleId)
         .neq("id", driverId);
 
       // Update the vehicle's assigned driver
-      await supabase
-        .from("vehicles")
+      await (supabase as any).from("vehicles")
         .update({ assigned_driver_id: driverId })
         .eq("id", newVehicleId);
     }
@@ -141,8 +136,7 @@ const Drivers = () => {
       if (!user) return;
 
       if (editingDriver) {
-        const { error } = await supabase
-          .from("drivers")
+        const { error } = await (supabase as any).from("drivers")
           .update({
             ...formData,
             assigned_vehicle_id: assignedVehicleId,
@@ -154,8 +148,7 @@ const Drivers = () => {
         await syncVehicleAssignment(editingDriver.id, editingDriver.assigned_vehicle_id, assignedVehicleId);
         toast.success(t("common.success"));
       } else {
-        const { data: inserted, error } = await supabase
-          .from("drivers")
+        const { data: inserted, error } = await (supabase as any).from("drivers")
           .insert([
             {
               ...formData,
@@ -201,8 +194,7 @@ const Drivers = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     try {
-      await supabase
-        .from("vehicles")
+      await (supabase as any).from("vehicles")
         .update({ assigned_driver_id: null })
         .eq("assigned_driver_id", deleteId);
 
