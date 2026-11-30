@@ -26,7 +26,13 @@ jobs:
           bun-version: latest
       - name: Install dependencies from the committed lockfile
         run: bun install --frozen-lockfile
-      - name: Type check
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type check Supabase Edge Functions
+        run: deno check supabase/functions/*/index.ts
+      - name: Type check frontend
         run: bun run typecheck
       - name: Lint
         run: bun run lint
