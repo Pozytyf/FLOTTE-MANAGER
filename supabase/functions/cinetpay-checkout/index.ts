@@ -48,7 +48,14 @@ Deno.serve(async (req) => {
     const { plan, months = 1, returnUrl } = await req.json();
     const m = Number(months);
     if (!PLAN_PRICES[plan] || ![1, 3, 12].includes(m)) return json({ error: "Forfait invalide" }, 400);
-    if (!isAllowedReturnUrl(returnUrl, req)) return json({ error: "URL de retour non autorisée" }, 400);
+    const allowedReturnOrigins = [
+      "https://vtcmanager.lovable.app",
+      Deno.env.get("APP_URL") ?? "",
+      ...(Deno.env.get("ALLOWED_ORIGINS")?.split(",") ?? []),
+    ];
+    if (!isAllowedReturnUrl(returnUrl, allowedReturnOrigins)) {
+      return json({ error: "URL de retour non autorisée" }, 400);
+    }
 
     const apikey = Deno.env.get("CINETPAY_API_KEY");
     const siteId = Deno.env.get("CINETPAY_SITE_ID");
