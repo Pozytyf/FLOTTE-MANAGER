@@ -8,7 +8,7 @@ CREATE OR REPLACE FUNCTION public.process_cinetpay_payment(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
   v_payment public.subscription_payments%ROWTYPE;
