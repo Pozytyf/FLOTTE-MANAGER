@@ -29,3 +29,17 @@
 - [x] Historique GPS : import CSV/GPX, calcul des distances, kilométrage et alertes d'entretien
 - [x] Teltonika FMB150 : association IMEI/véhicule, passerelle de réception et calcul continu des distances
 - [ ] Installation FMB150 : faire vérifier par l’installateur la SIM/APN, le serveur de réception TCP et la transmission HTTPS sécurisée
+
+
+## Remise à niveau CTO (30/11/2026)
+- [x] Créer une branche de travail isolée pour les corrections.
+- [x] Rendre la résolution du rôle fail-closed et ignorer les réponses obsolètes.
+- [x] Ajouter des tests unitaires sur la résolution des rôles.
+- [x] Ajouter les scripts `test` et `typecheck`.
+- [x] Ajouter une CI de validation (typecheck, lint, tests, build).
+- [ ] Sécuriser et rendre atomique le traitement des paiements CinetPay.
+- [ ] Vérifier les autorisations SQL et l'isolation des comptes.
+- [ ] Durcir le compte démo et ses protections anti-abus.
+- [ ] Tester les synchronisations hors ligne, conflits et changements de compte.
+- [ ] Auditer calculs financiers, GPS, alertes et parcours métier.
+- [ ] Exécuter les validations complètes sur base de test et environnement déployé.
