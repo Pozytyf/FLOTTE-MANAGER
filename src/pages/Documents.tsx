@@ -125,7 +125,9 @@ const Documents = () => {
       const { data: urlData } = await supabase.storage.from("documents").createSignedUrl(filePath, 60 * 60 * 24 * 365);
 
       const { error: insertError } = await (supabase as any).from("documents").insert({
-        user_id: user.id,\n        company_id: companyId,\n        fleet_id: fleetId,
+        user_id: user.id,
+        company_id: companyId,
+        fleet_id: fleetId,
         doc_type: formData.doc_type,
         name: formData.name || selectedFile.name,
         file_url: urlData?.signedUrl || "",
