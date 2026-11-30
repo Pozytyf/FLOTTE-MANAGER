@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(18);
+SELECT plan(22);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -49,6 +49,12 @@ VALUES
   ('40000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002', 'Model A2', 'TEST-A2'),
   ('40000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000003', 'Model B1', 'TEST-B1');
 
+INSERT INTO public.invoices (id, user_id, company_id, invoice_number, client_name)
+VALUES
+  ('60000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', 'TEST-INV-A', 'Client A'),
+  ('60000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000002', 'TEST-INV-B', 'Client B');
+
+
 SET LOCAL ROLE authenticated;
 
 -- Manager A: both fleets in company A, never company B.
@@ -56,12 +62,14 @@ SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001
 SELECT is((SELECT count(*)::int FROM public.companies), 1, 'manager sees only their company');
 SELECT is((SELECT count(*)::int FROM public.fleets), 2, 'manager sees every fleet in their company');
 SELECT is((SELECT count(*)::int FROM public.vehicles), 2, 'manager sees all vehicles in their company');
+SELECT is((SELECT count(*)::int FROM public.invoices), 1, 'manager sees billing records for their company only');
 
 -- Manager B: no rows from company A.
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
 SELECT is((SELECT count(*)::int FROM public.companies), 1, 'second manager sees only the second company');
 SELECT is((SELECT count(*)::int FROM public.fleets), 1, 'second manager sees only the second company fleet');
 SELECT is((SELECT count(*)::int FROM public.vehicles), 1, 'second manager cannot read company A vehicles');
+SELECT is((SELECT count(*)::int FROM public.invoices), 1, 'second manager sees only their company invoices');
 
 SELECT throws_ok(
   $$INSERT INTO public.fleet_memberships (fleet_id, user_id)
@@ -76,6 +84,7 @@ SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003
 SELECT is((SELECT count(*)::int FROM public.companies), 0, 'fleet manager has no company-wide directory access');
 SELECT is((SELECT count(*)::int FROM public.fleets), 1, 'fleet manager sees only assigned fleet');
 SELECT is((SELECT count(*)::int FROM public.vehicles), 1, 'fleet manager sees only assigned fleet vehicles');
+SELECT is((SELECT count(*)::int FROM public.invoices), 0, 'fleet manager cannot access company-wide billing records');
 
 -- A fleet manager cannot create data in an unassigned company's fleet.
 SELECT throws_ok(
@@ -98,6 +107,7 @@ SELECT is((SELECT count(*)::int FROM public.companies), 0, 'driver cannot browse
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
 SELECT is((SELECT count(*)::int FROM public.companies), 2, 'admin sees every company');
 SELECT is((SELECT count(*)::int FROM public.vehicles), 3, 'admin sees every vehicle');
+SELECT is((SELECT count(*)::int FROM public.invoices), 2, 'admin sees billing records for all companies');
 
 SELECT throws_ok(
   $$INSERT INTO public.user_roles (user_id, role)
