@@ -312,3 +312,18 @@ $$;
 
 REVOKE ALL ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) TO authenticated;
+
+
+-- Fleet managers need the name of their single assigned company for the
+-- context selector, without gaining access to other companies' directory rows.
+DROP POLICY IF EXISTS companies_read_scoped ON public.companies;
+CREATE POLICY companies_read_scoped
+ON public.companies FOR SELECT TO authenticated
+USING (
+  private.can_access_company(id)
+  OR EXISTS (
+    SELECT 1 FROM public.fleet_memberships AS fm
+    WHERE fm.company_id = companies.id
+      AND fm.user_id = (SELECT auth.uid())
+  )
+);
