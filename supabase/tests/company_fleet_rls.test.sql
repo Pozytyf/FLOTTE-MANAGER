@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(16);
+SELECT plan(17);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -62,6 +62,14 @@ SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002
 SELECT is((SELECT count(*)::int FROM public.companies), 1, 'second manager sees only the second company');
 SELECT is((SELECT count(*)::int FROM public.fleets), 1, 'second manager sees only the second company fleet');
 SELECT is((SELECT count(*)::int FROM public.vehicles), 1, 'second manager cannot read company A vehicles');
+
+SELECT throws_ok(
+  $INSERT INTO public.fleet_memberships (fleet_id, user_id)
+    VALUES ('30000000-0000-4000-8000-000000000003',
+            '10000000-0000-4000-8000-000000000003')$,
+  '23514',
+  'fleet manager cannot be assigned fleets from a second company'
+);
 
 -- Fleet manager: only the one explicitly assigned fleet.
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
