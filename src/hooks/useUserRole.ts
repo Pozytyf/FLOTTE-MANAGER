@@ -7,6 +7,8 @@ export type { UserRole } from "@/lib/roleResolution";
 interface UseUserRoleReturn {
   role: UserRole | null;
   isAdmin: boolean;
+  isManager: boolean;
+  isFleetManager: boolean;
   isDriver: boolean;
   loading: boolean;
   refetch: () => Promise<void>;
@@ -71,6 +73,8 @@ export const useUserRole = (): UseUserRoleReturn => {
   return {
     role,
     isAdmin: role === "admin",
+    isManager: role === "manager",
+    isFleetManager: role === "fleet_manager",
     isDriver: role === "driver",
     loading: roleLoading,
     refetch: fetchRole,
