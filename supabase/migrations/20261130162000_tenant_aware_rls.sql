@@ -215,6 +215,11 @@ AS $$
       OR private.can_manage_fleet(_fleet_id);
 $$;
 
+-- Restrict the legacy SECURITY DEFINER role lookup as well; the new policies
+-- use private helpers, but authenticated clients may still need this RPC.
+REVOKE ALL ON FUNCTION public.has_role(uuid, public.app_role) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticated;
+
 -- These helpers are callable only by authenticated API users, never anon/PUBLIC.
 REVOKE ALL ON FUNCTION private.has_app_role(public.app_role) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.is_platform_admin() FROM PUBLIC, anon;
