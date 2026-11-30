@@ -37,6 +37,7 @@ import { vehicleSchema, getValidationErrors } from "@/lib/validations";
 
 interface VehicleData {
   id: string;
+  fleet_id?: string | null;
   model: string;
   plate_number: string;
   mileage: number;
