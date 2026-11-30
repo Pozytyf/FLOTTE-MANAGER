@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -23,6 +23,7 @@ export const useAlerts = () => {
   const { user } = useAuth();
   const { i18n } = useTranslation();
   const lang = normalizeLanguage(i18n.language);
+  const requestVersion = useRef(0);
   const [state, setState] = useState<AlertState>({
     userId: null,
     alerts: [],
@@ -37,6 +38,7 @@ export const useAlerts = () => {
     : { userId: user?.id ?? null, alerts: [], loading: !!user, error: null };
 
   const fetchAlerts = useCallback(async () => {
+    const requestId = ++requestVersion.current;
     if (!user) {
       setState({ userId: null, alerts: [], loading: false, error: null });
       return;
@@ -70,6 +72,8 @@ export const useAlerts = () => {
           .select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km")
           .eq("user_id", user.id),
       ]);
+
+      if (requestId !== requestVersion.current) return;
 
       const errors = results
         .map((result) => result.error)
@@ -106,6 +110,7 @@ export const useAlerts = () => {
         error: null,
       });
     } catch (error) {
+      if (requestId !== requestVersion.current) return;
       console.error("Unable to load alerts:", error);
       setState({
         userId: user.id,
@@ -118,6 +123,7 @@ export const useAlerts = () => {
 
   useEffect(() => {
     void fetchAlerts();
+    return () => { requestVersion.current += 1; };
   }, [fetchAlerts]);
 
   useEffect(() => {
