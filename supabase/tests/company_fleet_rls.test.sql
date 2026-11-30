@@ -87,7 +87,7 @@ SELECT throws_ok(
     VALUES ('30000000-0000-4000-8000-000000000003',
             '10000000-0000-4000-8000-000000000003')$$,
   '23514',
-  'fleet manager cannot be assigned fleets from a second company'
+  'A fleet manager can only be assigned within one company'
 );
 
 -- Fleet manager: only the one explicitly assigned fleet.
@@ -105,7 +105,7 @@ SELECT throws_ok(
             '30000000-0000-4000-8000-000000000003',
             'Forbidden', 'NO-ACCESS')$$,
   '42501',
-  'fleet manager cannot insert into an unassigned fleet'
+  'new row violates row-level security policy for table "vehicles"'
 );
 
 -- Driver: only their linked driver profile and assigned vehicle, not the company directory.
@@ -124,7 +124,7 @@ SELECT throws_ok(
   $$INSERT INTO public.user_roles (user_id, role)
     VALUES ('10000000-0000-4000-8000-000000000001', 'driver')$$,
   '23505',
-  'an account cannot be assigned a second application role'
+  'duplicate key value violates unique constraint "user_roles_single_role_per_user"'
 );
 
 -- Authenticated users cannot promote themselves or assign their own roles.
@@ -133,7 +133,7 @@ SELECT throws_ok(
   $$INSERT INTO public.user_roles (user_id, role)
     VALUES ('10000000-0000-4000-8000-000000000003', 'admin')$$,
   '42501',
-  'fleet manager cannot self-promote to admin'
+  'new row violates row-level security policy for table "user_roles"'
 );
 
 SELECT * FROM finish();
