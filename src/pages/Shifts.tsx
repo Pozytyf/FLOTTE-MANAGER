@@ -301,8 +301,7 @@ const Shifts = () => {
 
   const handleUpdateShift = async () => {
     if (!editingShift) return;
-    const { data, error } = await supabase
-      .from("shifts")
+    const { data, error } = await (supabase as any).from("shifts")
       .update({
         start_mileage: parseInt(startMileage, 10),
         end_mileage: endMileage ? parseInt(endMileage, 10) : null,
