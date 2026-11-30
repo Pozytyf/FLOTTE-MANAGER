@@ -462,9 +462,9 @@ BEGIN
 
     IF t = 'shifts' THEN
       insert_predicate := insert_predicate ||
-        ' OR private.is_current_driver(driver_id)';
+        ' OR (private.is_current_driver_in_tenant(driver_id, company_id, fleet_id) AND user_id = (SELECT auth.uid()))';
       update_predicate := update_predicate ||
-        ' OR private.is_current_driver(driver_id)';
+        ' OR (private.is_current_driver_in_tenant(driver_id, company_id, fleet_id) AND user_id = (SELECT auth.uid()))';
     END IF;
 
     EXECUTE format(
