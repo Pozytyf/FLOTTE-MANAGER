@@ -134,14 +134,12 @@ const Vehicle = () => {
     nextDriverId: string | null
   ) => {
     if (previousDriverId && previousDriverId !== nextDriverId) {
-      await supabase
-        .from("drivers")
+      await (supabase as any).from("drivers")
         .update({ assigned_vehicle_id: null })
         .eq("id", previousDriverId);
     }
     if (nextDriverId) {
-      await supabase
-        .from("drivers")
+      await (supabase as any).from("drivers")
         .update({ assigned_vehicle_id: vehicleId })
         .eq("id", nextDriverId);
     }
@@ -180,8 +178,7 @@ const Vehicle = () => {
     };
 
     if (editingVehicle) {
-      const { error } = await supabase
-        .from("vehicles")
+      const { error } = await (supabase as any).from("vehicles")
         .update(vehicleData)
         .eq("id", editingVehicle.id);
       if (error) {
@@ -198,8 +195,7 @@ const Vehicle = () => {
         handleCloseDialog();
       }
     } else {
-      const { data: inserted, error } = await supabase
-        .from("vehicles")
+      const { data: inserted, error } = await (supabase as any).from("vehicles")
         .insert(vehicleData)
         .select("id")
         .single();
@@ -242,7 +238,7 @@ const Vehicle = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const target = vehicles.find((v) => v.id === deleteId);
-    const { error } = await supabase.from("vehicles").delete().eq("id", deleteId);
+    const { error } = await (supabase as any).from("vehicles").delete().eq("id", deleteId);
     if (error) {
       toast({
         title: t("common.error"),
@@ -251,8 +247,7 @@ const Vehicle = () => {
       });
     } else {
       if (target?.assigned_driver_id) {
-        await supabase
-          .from("drivers")
+        await (supabase as any).from("drivers")
           .update({ assigned_vehicle_id: null })
           .eq("id", target.assigned_driver_id);
       }
