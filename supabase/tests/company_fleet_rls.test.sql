@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(35);
+SELECT plan(36);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -117,7 +117,8 @@ SELECT throws_ok(
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000005', true);
 SELECT is((SELECT count(*)::int FROM public.drivers), 1, 'driver sees only their linked driver profile');
 SELECT is((SELECT count(*)::int FROM public.vehicles), 1, 'driver sees only their assigned vehicle');
-SELECT is((SELECT count(*)::int FROM public.companies), 0, 'driver cannot browse the company directory');
+SELECT is((SELECT count(*)::int FROM public.companies), 1, 'driver can resolve only their linked company');
+SELECT is((SELECT count(*)::int FROM public.fleets), 1, 'driver can resolve only their assigned fleet');
 
 -- The global admin can see all tenants and operational rows.
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
