@@ -992,6 +992,18 @@ export type Database = {
         }
         Returns: Json
       }
+      acquire_demo_login_lock: {
+        Args: { p_lease_seconds: number; p_lock_token: string }
+        Returns: boolean
+      }
+      consume_demo_login_rate_limit: {
+        Args: { p_key_hash: string; p_limit: number; p_window_seconds: number }
+        Returns: boolean
+      }
+      release_demo_login_lock: {
+        Args: { p_lock_token: string }
+        Returns: boolean
+      }
       start_shift: {
         Args: {
           p_notes: string | null
