@@ -143,7 +143,8 @@ const Invoices = () => {
     const totals = computeInvoiceTotals(cleanItems, taxRate);
 
     const invoiceData = {
-      user_id: user.id,\n      company_id: companyId,
+      user_id: user.id,
+      company_id: companyId,
       invoice_number: editingInvoice?.invoice_number || generateInvoiceNumber(),
       client_name: formData.client_name,
       client_address: formData.client_address || null,
