@@ -37,17 +37,37 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405);
   try {
-    const url = Deno.env.get("SUPABASE_URL")!;
+    const contentLength = Number(req.headers.get("content-length") ?? 0);
+    if (Number.isFinite(contentLength) && contentLength > 8192) {
+      return json({ error: "requête trop volumineuse" }, 413);
+    }
+
+    const url = Deno.env.get("SUPABASE_URL");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!url || !anonKey || !serviceRoleKey) return json({ error: "Service de paiement indisponible" }, 503);
+
     const auth = req.headers.get("Authorization") ?? "";
-    const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    const userClient = createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
       global: { headers: { Authorization: auth } },
     });
     const { data: { user } } = await userClient.auth.getUser();
     if (!user) return json({ error: "Non authentifié" }, 401);
 
-    const { plan, months = 1, returnUrl } = await req.json();
-    const m = Number(months);
-    if (!PLAN_PRICES[plan] || ![1, 3, 12].includes(m)) return json({ error: "Forfait invalide" }, 400);
+    const body: unknown = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "Requête invalide" }, 400);
+    }
+    const payload = body as Record<string, unknown>;
+    const plan = payload.plan;
+    const months = payload.months === undefined ? 1 : payload.months;
+    const returnUrl = payload.returnUrl;
+    if (typeof plan !== "string" || !Object.hasOwn(PLAN_PRICES, plan)
+        || typeof months !== "number" || ![1, 3, 12].includes(months)) {
+      return json({ error: "Forfait invalide" }, 400);
+    }
+    const m = months;
     const allowedReturnOrigins = [
       "https://vtcmanager.lovable.app",
       Deno.env.get("APP_URL") ?? "",
@@ -63,7 +83,9 @@ Deno.serve(async (req) => {
 
     const amount = PLAN_PRICES[plan] * m;
     const transactionId = `VTC${Date.now()}${Math.floor(Math.random() * 1000)}`;
-    const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const admin = createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     const { error: insErr } = await admin.from("subscription_payments").insert({
       user_id: user.id, transaction_id: transactionId, plan, months: m, amount,
     });
