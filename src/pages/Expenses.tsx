@@ -106,7 +106,7 @@ const Expenses = () => {
   }, [user, companyId, fleetId]);
 
   const fetchExpenses = useCallback(async () => {
-    if (!user || !companyId) return;
+    if (!user || !companyId) { setExpenses([]); setLoading(false); return; }
     let query = (supabase as any)
       .from("expenses")
       .select("id, date, category, amount, description, vehicle_id")
