@@ -75,14 +75,14 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     setCompanies(nextCompanies);
     setFleets(nextFleets);
     setCompanyIdState((current) => nextCompanies.some((c) => c.id === current) ? current : nextCompanies[0]?.id ?? null);
-    setFleetIdState((current) => nextFleets.some((f) => f.id === current) ? current : null);
+    setFleetIdState((current) => nextFleets.some((f) => f.id === current) ? current : (nextRole === "fleet_manager" || nextRole === "driver" ? nextFleets[0]?.id ?? null : null));
     setLoading(false);
   }, [user]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
   useEffect(() => {
-    if (!companyId || role !== "manager") return;
+    if (!companyId || (role !== "manager" && role !== "admin")) return;
     let active = true;
     (supabase as any).from("fleets").select("id,company_id,name").eq("company_id", companyId).order("name")
       .then(({ data }: { data: Fleet[] | null }) => { if (active) setFleets(data ?? []); });
