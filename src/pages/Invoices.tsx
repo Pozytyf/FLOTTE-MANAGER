@@ -121,7 +121,22 @@ const Invoices = () => {
     e.preventDefault();
     if (!user) return;
 
-    const taxRate = parseFloat(formData.tax_rate) || 0;
+    const taxRate = Number(formData.tax_rate);
+    const hasInvalidLine = items.some((item) =>
+      !item.description.trim()
+      || !Number.isFinite(Number(item.quantity))
+      || !Number.isFinite(Number(item.unit_price))
+      || Number(item.quantity) <= 0
+      || Number(item.unit_price) < 0
+    );
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100 || hasInvalidLine) {
+      toast({
+        title: t("common.error"),
+        description: t("invoices.validationError", "Vérifiez les quantités, prix et taux de taxe."),
+        variant: "destructive",
+      });
+      return;
+    }
     const cleanItems = items.map((item) => ({ ...item, total: lineTotal(item) }));
     const totals = computeInvoiceTotals(cleanItems, taxRate);
 
@@ -146,7 +161,7 @@ const Invoices = () => {
     };
 
     if (editingInvoice) {
-      const { error } = await supabase.from("invoices").update(invoiceData).eq("id", editingInvoice.id);
+      const { error } = await supabase.from("invoices").update(invoiceData).eq("id", editingInvoice.id).eq("user_id", user.id);
       if (error) {
         toast({ title: t('common.error'), description: t('common.error'), variant: "destructive" });
       } else {
@@ -168,7 +183,7 @@ const Invoices = () => {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await supabase.from("invoices").delete().eq("id", deleteId);
+    const { error } = await supabase.from("invoices").delete().eq("id", deleteId).eq("user_id", user?.id ?? "");
     if (error) {
       toast({ title: t('common.error'), description: error.message, variant: "destructive" });
     } else {
