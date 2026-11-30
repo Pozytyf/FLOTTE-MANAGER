@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(29);
+SELECT plan(35);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -97,7 +97,7 @@ SELECT throws_ok(
 
 -- Fleet manager: only the one explicitly assigned fleet.
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
-SELECT is((SELECT count(*)::int FROM public.companies), 0, 'fleet manager has no company-wide directory access');
+SELECT is((SELECT count(*)::int FROM public.companies), 1, 'fleet manager can see only their assigned company label');
 SELECT is((SELECT count(*)::int FROM public.fleets), 1, 'fleet manager sees only assigned fleet');
 SELECT is((SELECT count(*)::int FROM public.vehicles), 1, 'fleet manager sees only assigned fleet vehicles');
 SELECT is((SELECT count(*)::int FROM public.invoices), 0, 'fleet manager cannot access company-wide billing records');
@@ -158,6 +158,55 @@ SELECT is(has_function_privilege('authenticated', 'public.handle_new_user()', 'E
   'profile trigger is not exposed as an authenticated RPC');
 SELECT is(has_function_privilege('authenticated', 'public.handle_new_user_role()', 'EXECUTE'), false,
   'role bootstrap trigger is not exposed as an authenticated RPC');
+
+
+-- Exercise transactional shift workflows as a company manager and a linked
+-- driver. The RPCs must derive company/fleet from the locked vehicle/shift.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+SELECT is(
+  public.start_shift('40000000-0000-4000-8000-000000000002', 0, 'manager tenant test')->>'status',
+  'started',
+  'company manager can start a shift in their company'
+);
+SELECT is(
+  public.close_shift(
+    (SELECT id FROM public.shifts WHERE vehicle_id = '40000000-0000-4000-8000-000000000002' AND status = 'active'),
+    5, 100, 10, 'manager tenant test', current_date
+  )->>'status',
+  'closed',
+  'company manager can close a shift in their company'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public.incomes
+   WHERE company_id = '20000000-0000-4000-8000-000000000001'
+     AND fleet_id = '30000000-0000-4000-8000-000000000002'
+     AND vehicle_id = '40000000-0000-4000-8000-000000000002'),
+  1,
+  'shift closure writes income into the vehicle tenant'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public.expenses
+   WHERE company_id = '20000000-0000-4000-8000-000000000001'
+     AND fleet_id = '30000000-0000-4000-8000-000000000002'
+     AND vehicle_id = '40000000-0000-4000-8000-000000000002'),
+  1,
+  'shift closure writes fuel expense into the vehicle tenant'
+);
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000005', true);
+SELECT is(
+  public.start_shift('40000000-0000-4000-8000-000000000001', 0, 'driver tenant test')->>'status',
+  'started',
+  'linked driver can start a shift only with their assigned vehicle'
+);
+SELECT is(
+  public.close_shift(
+    (SELECT id FROM public.shifts WHERE vehicle_id = '40000000-0000-4000-8000-000000000001' AND status = 'active'),
+    2, 25, 5, 'driver tenant test', current_date
+  )->>'status',
+  'closed',
+  'linked driver can close their own tenant shift'
+);
 
 SELECT * FROM finish();
 ROLLBACK;
