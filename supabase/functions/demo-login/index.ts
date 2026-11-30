@@ -44,8 +44,8 @@ async function seed(admin: SupabaseClient<Database>, uid: string) {
   const d = drivers;
   for (let i = 0; i < 3; i++) await checked("assign demo driver", admin.from("vehicles").update({ assigned_driver_id: d[i].id }).eq("id", v[i].id));
 
-  const incomes: Record<string, unknown>[] = [];
-  const expenses: Record<string, unknown>[] = [];
+  const incomes: Array<{ user_id: string; vehicle_id: string; date: string; amount: number; payment_method: string; notes: string }> = [];
+  const expenses: Array<{ user_id: string; vehicle_id: string; date: string; category: string; amount: number; description: string }> = [];
   const methods = ["cash", "mobile_money", "cash", "card"];
   for (let day = 0; day < 60; day++) {
     v.forEach((veh, i) => {
