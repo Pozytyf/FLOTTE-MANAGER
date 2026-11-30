@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(17);
+SELECT plan(18);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -98,6 +98,13 @@ SELECT is((SELECT count(*)::int FROM public.companies), 0, 'driver cannot browse
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
 SELECT is((SELECT count(*)::int FROM public.companies), 2, 'admin sees every company');
 SELECT is((SELECT count(*)::int FROM public.vehicles), 3, 'admin sees every vehicle');
+
+SELECT throws_ok(
+  $$INSERT INTO public.user_roles (user_id, role)
+    VALUES ('10000000-0000-4000-8000-000000000001', 'driver')$$,
+  '23505',
+  'an account cannot be assigned a second application role'
+);
 
 -- Authenticated users cannot promote themselves or assign their own roles.
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
