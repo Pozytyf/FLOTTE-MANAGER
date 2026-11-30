@@ -85,6 +85,7 @@ async function sendEmail(to: string, subject: string, text: string): Promise<voi
   ].join("\r\n");
   const res = await fetch(GMAIL_URL, {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: {
       Authorization: `Bearer ${lovableKey}`,
       "X-Connection-Api-Key": gmailKey,
@@ -105,6 +106,7 @@ async function sendWhatsApp(toE164: string, name: string, message: string): Prom
   const lang = Deno.env.get("WHATSAPP_TEMPLATE_LANG") || "fr";
   const res = await fetch(WHATSAPP_URL, {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: {
       Authorization: `Bearer ${lovableKey}`,
       "X-Connection-Api-Key": waKey,
@@ -183,30 +185,45 @@ async function deliver(
       result[c.channel] = "not_configured";
       continue;
     }
-    // Claim the slot first so concurrent runs cannot send twice.
-    const { data: claimed, error } = await admin
-      .from("notification_log")
-      .upsert(
-        { user_id: prefs.user_id, channel: c.channel, kind: n.kind, ref_key: n.ref_key, status: "sent" },
-        { onConflict: "user_id,channel,kind,ref_key", ignoreDuplicates: true },
-      )
-      .select("id");
-    if (error) {
-      console.error("log claim failed", error);
+    // Atomically claim a new, failed, or expired delivery. A live pending
+    // claim and a sent row are never claimed by a concurrent worker.
+    const { data: claimId, error: claimError } = await admin.rpc("claim_notification_delivery", {
+      p_user_id: prefs.user_id,
+      p_channel: c.channel,
+      p_kind: n.kind,
+      p_ref_key: n.ref_key,
+      p_lease_seconds: 300,
+    });
+    if (claimError) {
+      console.error("notification claim failed", claimError.message);
       result[c.channel] = "failed";
       continue;
     }
-    if (!claimed || claimed.length === 0) {
+    if (typeof claimId !== "string" || claimId.length === 0) {
       result[c.channel] = "already_sent";
       continue;
     }
+
     try {
       await c.send();
+      const { error: sentError } = await admin
+        .from("notification_log")
+        .update({ status: "sent", error: null })
+        .eq("id", claimId);
+      if (sentError) {
+        // The provider accepted the message. A lease expiry may otherwise
+        // cause an at-least-once retry if this status write cannot be saved.
+        console.error("notification sent but log update failed", sentError.message);
+      }
       result[c.channel] = "sent";
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error(`${c.channel} send failed`, msg);
-      await admin.from("notification_log").update({ status: "failed", error: msg.slice(0, 1000) }).eq("id", claimed[0].id);
+      const { error: failedError } = await admin
+        .from("notification_log")
+        .update({ status: "failed", error: msg.slice(0, 1000) })
+        .eq("id", claimId);
+      if (failedError) console.error("notification failure log update failed", failedError.message);
       result[c.channel] = "failed";
     }
   }
