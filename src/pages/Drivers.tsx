@@ -11,6 +11,7 @@ import { Plus, Edit, Trash2, User, Calendar, Phone, Mail, CreditCard, Car } from
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { driverSchema, getValidationErrors, devLog } from "@/lib/validations";
 import { useTranslation } from "react-i18next";
+import { useTenant } from "@/lib/tenant";
 import { PageSEO } from "@/components/PageSEO";
 
 interface Driver {
@@ -32,6 +33,7 @@ interface Vehicle {
 
 const Drivers = () => {
   const { t } = useTranslation();
+  const { companyId, fleetId } = useTenant();
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,11 +57,11 @@ const Drivers = () => {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user || !companyId) return;
       const { data, error } = await supabase
         .from("drivers")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("company_id", companyId)
         .order("created_at", { ascending: false });
       if (error) throw error;
       setDrivers(data || []);
@@ -69,7 +71,7 @@ const Drivers = () => {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, companyId, fleetId]);
 
   const fetchVehicles = useCallback(async () => {
     try {
@@ -86,7 +88,7 @@ const Drivers = () => {
     } catch (error) {
       devLog.error("Error fetching vehicles:", error);
     }
-  }, []);
+  }, [companyId, fleetId]);
 
   useEffect(() => {
     void fetchDrivers();
@@ -147,7 +149,7 @@ const Drivers = () => {
             email: formData.email || null,
             license_expiry: formData.license_expiry || null,
           })
-          .eq("id", editingDriver.id);
+          .eq("id", editingDriver.id).eq("company_id", companyId);
         if (error) throw error;
         await syncVehicleAssignment(editingDriver.id, editingDriver.assigned_vehicle_id, assignedVehicleId);
         toast.success(t("common.success"));
@@ -160,7 +162,7 @@ const Drivers = () => {
               assigned_vehicle_id: assignedVehicleId,
               email: formData.email || null,
               license_expiry: formData.license_expiry || null,
-              user_id: user.id,
+              user_id: user.id,\n              company_id: companyId,\n              fleet_id: fleetId,
             },
           ])
           .select("id")
@@ -202,7 +204,7 @@ const Drivers = () => {
         .update({ assigned_driver_id: null })
         .eq("assigned_driver_id", deleteId);
 
-      const { error } = await supabase.from("drivers").delete().eq("id", deleteId);
+      const { error } = await (supabase as any).from("drivers").delete().eq("id", deleteId).eq("company_id", companyId);
       if (error) throw error;
       toast.success(t("common.success"));
       void fetchDrivers();
