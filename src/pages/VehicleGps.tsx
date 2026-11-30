@@ -13,6 +13,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useTenant } from "@/lib/tenant";
 import type { Json } from "@/integrations/supabase/types";
 import {
   analyzeGpsPoints,
@@ -131,11 +132,12 @@ const VehicleGps = () => {
   );
 
   const fetchVehicle = useCallback(async () => {
-    if (!vehicleId) return;
+    if (!vehicleId || !companyId) return;
     const { data, error } = await supabase
       .from("vehicles")
       .select("id, model, plate_number, mileage, next_oil_change")
       .eq("id", vehicleId)
+      .eq("company_id", companyId)
       .single();
     if (error) {
       toast({ title: t("common.error"), description: t("gps.loadError"), variant: "destructive" });
@@ -143,7 +145,7 @@ const VehicleGps = () => {
       return;
     }
     setVehicle(data);
-  }, [vehicleId, navigate, t, toast]);
+  }, [vehicleId, companyId, fleetId, navigate, t, toast]);
 
   const fetchImports = useCallback(async () => {
     if (!vehicleId) return;
@@ -153,6 +155,7 @@ const VehicleGps = () => {
         "id, file_name, source, started_at, ended_at, point_count, distance_km, ignored_segments, mileage_added, created_at"
       )
       .eq("vehicle_id", vehicleId)
+      .eq("company_id", companyId)
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) {
@@ -165,7 +168,7 @@ const VehicleGps = () => {
       if (prev && list.some((item) => item.id === prev)) return prev;
       return list[0]?.id ?? null;
     });
-  }, [vehicleId, t, toast]);
+  }, [vehicleId, companyId, fleetId, t, toast]);
 
   const fetchDevice = useCallback(async () => {
     if (!vehicleId) return;
@@ -173,6 +176,7 @@ const VehicleGps = () => {
       .from("vehicle_gps_devices")
       .select("id, imei, is_active, last_seen_at, last_latitude, last_longitude")
       .eq("vehicle_id", vehicleId)
+      .eq("company_id", companyId)
       .maybeSingle();
     if (error) {
       toast({ title: t("common.error"), description: t("gps.loadError"), variant: "destructive" });
@@ -186,9 +190,10 @@ const VehicleGps = () => {
     const { data } = await supabase
       .from("maintenance")
       .select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km")
-      .eq("vehicle_id", vehicleId);
+      .eq("vehicle_id", vehicleId)
+      .eq("company_id", companyId);
     setMaintenances(data || []);
-  }, [vehicleId]);
+  }, [vehicleId, companyId, fleetId]);
 
   useEffect(() => {
     if (!selectedImportId || !vehicleId) {
@@ -201,6 +206,7 @@ const VehicleGps = () => {
         .from("vehicle_gps_points")
         .select("latitude, longitude, recorded_at")
         .eq("vehicle_id", vehicleId)
+        .eq("company_id", companyId)
         .eq("import_id", selectedImportId)
         .order("recorded_at", { ascending: true })
         .limit(2000);
@@ -212,7 +218,7 @@ const VehicleGps = () => {
     return () => {
       active = false;
     };
-  }, [selectedImportId, vehicleId]);
+  }, [selectedImportId, vehicleId, companyId, fleetId]);
 
   useEffect(() => {
     setLoading(true);
