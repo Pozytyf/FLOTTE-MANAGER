@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(22);
+SELECT plan(29);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -135,6 +135,24 @@ SELECT throws_ok(
   '42501',
   'new row violates row-level security policy for table "user_roles"'
 );
+
+
+-- Security-definer API exposure and role enumeration protections.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+SELECT is(public.has_role('10000000-0000-4000-8000-000000000001', 'manager'::public.app_role), true,
+  'authenticated user can resolve their own role');
+SELECT is(public.has_role('10000000-0000-4000-8000-000000000002', 'manager'::public.app_role), false,
+  'authenticated user cannot enumerate another account role');
+SELECT is(has_function_privilege('anon', 'public.has_role(uuid,public.app_role)', 'EXECUTE'), false,
+  'anonymous users cannot call the role lookup');
+SELECT is(has_function_privilege('authenticated', 'public.effective_plan(uuid)', 'EXECUTE'), false,
+  'plan helper is not exposed as an authenticated RPC');
+SELECT is(has_function_privilege('authenticated', 'public.enforce_vehicle_limit()', 'EXECUTE'), false,
+  'vehicle limit trigger is not exposed as an authenticated RPC');
+SELECT is(has_function_privilege('authenticated', 'public.handle_new_user()', 'EXECUTE'), false,
+  'profile trigger is not exposed as an authenticated RPC');
+SELECT is(has_function_privilege('authenticated', 'public.handle_new_user_role()', 'EXECUTE'), false,
+  'role bootstrap trigger is not exposed as an authenticated RPC');
 
 SELECT * FROM finish();
 ROLLBACK;
