@@ -29,6 +29,7 @@ interface Vehicle {
   id: string;
   model: string;
   plate_number: string;
+  fleet_id?: string | null;
 }
 
 const Drivers = () => {
@@ -79,7 +80,7 @@ const Drivers = () => {
       } = await supabase.auth.getUser();
       if (!user || !companyId) return;
       const { data, error } = await (supabase as any).from("vehicles")
-        .select("id, model, plate_number")
+        .select("id, model, plate_number, fleet_id")
         .eq("company_id", companyId);
       if (error) throw error;
       setVehicles(data || []);
@@ -110,6 +111,13 @@ const Drivers = () => {
         .update({ assigned_vehicle_id: null })
         .eq("assigned_vehicle_id", newVehicleId)
         .neq("id", driverId);
+
+      const assignedVehicle = vehicles.find((vehicle) => vehicle.id === newVehicleId);
+      if (assignedVehicle) {
+        await (supabase as any).from("drivers")
+          .update({ assigned_vehicle_id: newVehicleId, company_id: companyId, fleet_id: assignedVehicle.fleet_id ?? fleetId })
+          .eq("id", driverId);
+      }
 
       // Update the vehicle's assigned driver
       await (supabase as any).from("vehicles")
@@ -157,7 +165,7 @@ const Drivers = () => {
               license_expiry: formData.license_expiry || null,
               user_id: user.id,
               company_id: companyId,
-              fleet_id: fleetId,
+              fleet_id: assignedVehicleId ? vehicles.find((vehicle) => vehicle.id === assignedVehicleId)?.fleet_id ?? fleetId : fleetId,
             },
           ])
           .select("id")
