@@ -86,9 +86,22 @@ GRANT EXECUTE ON FUNCTION public.close_shift(uuid, integer, numeric, numeric, te
 REVOKE ALL ON FUNCTION public.start_shift(uuid, integer, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.start_shift(uuid, integer, text) TO authenticated;
 
-REVOKE ALL ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) TO authenticated;
-REVOKE ALL ON FUNCTION public.register_teltonika_device(uuid, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.register_teltonika_device(uuid, text) TO authenticated;
-REVOKE ALL ON FUNCTION public.unregister_teltonika_device(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.unregister_teltonika_device(uuid) TO authenticated;
+-- These GPS RPCs may be provisioned by an optional integration migration on
+-- existing installations. Guard each signature so a clean database can still
+-- replay the canonical Supabase migration chain.
+DO $
+BEGIN
+  IF to_regprocedure('public.import_vehicle_gps_history(uuid,jsonb,text,text,text,boolean)') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) TO authenticated;
+  END IF;
+  IF to_regprocedure('public.register_teltonika_device(uuid,text)') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION public.register_teltonika_device(uuid, text) FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.register_teltonika_device(uuid, text) TO authenticated;
+  END IF;
+  IF to_regprocedure('public.unregister_teltonika_device(uuid)') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION public.unregister_teltonika_device(uuid) FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.unregister_teltonika_device(uuid) TO authenticated;
+  END IF;
+END;
+$;
