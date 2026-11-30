@@ -108,7 +108,7 @@ const Vehicle = () => {
       setVehicles(data || []);
     }
     setLoading(false);
-  }, [user, companyId, toast, t]);
+  }, [user, companyId, fleetId, toast, t]);
 
   const fetchMaintenances = useCallback(async () => {
     if (!user || !companyId) return;
@@ -116,7 +116,7 @@ const Vehicle = () => {
     if (fleetId) query = query.eq("fleet_id", fleetId);
     const { data } = await query;
     if (data) setMaintenances(data);
-  }, [user, companyId]);
+  }, [user, companyId, fleetId]);
 
   useEffect(() => {
     if (user) {
