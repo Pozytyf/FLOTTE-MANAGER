@@ -41,6 +41,7 @@ interface VehicleRow {
   plate_number: string;
   mileage: number;
   next_oil_change: number | null;
+  fleet_id?: string | null;
 }
 
 interface DeviceRow {
@@ -51,6 +52,7 @@ interface DeviceRow {
   last_seen_at: string | null;
   last_latitude: number | null;
   last_longitude: number | null;
+  fleet_id?: string | null;
 }
 
 interface ImportRow {
@@ -64,6 +66,7 @@ interface ImportRow {
   distance_km: number;
   mileage_added: number;
   created_at: string;
+  fleet_id?: string | null;
 }
 
 const GpsOverview = () => {
@@ -98,16 +101,16 @@ const GpsOverview = () => {
     const [{ data: vehs }, { data: devs }, { data: imps }, { data: maints }] = await Promise.all([
       supabase
         .from("vehicles")
-        .select("id, model, plate_number, mileage, next_oil_change")
+        .select("id, model, plate_number, mileage, next_oil_change, fleet_id")
         .eq("company_id", companyId),
       supabase
         .from("vehicle_gps_devices")
-        .select("id, vehicle_id, imei, is_active, last_seen_at, last_latitude, last_longitude")
+        .select("id, vehicle_id, imei, is_active, last_seen_at, last_latitude, last_longitude, fleet_id")
         .eq("company_id", companyId),
       supabase
         .from("vehicle_gps_imports")
         .select(
-          "id, vehicle_id, file_name, source, started_at, ended_at, point_count, distance_km, mileage_added, created_at"
+          "id, vehicle_id, file_name, source, started_at, ended_at, point_count, distance_km, mileage_added, created_at, fleet_id"
         )
         .eq("company_id", companyId)
         .order("created_at", { ascending: false })
@@ -115,12 +118,13 @@ const GpsOverview = () => {
       supabase
         .from("maintenance")
         .select(
-          "id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km"
+          "id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km, fleet_id"
         )
         .eq("company_id", companyId),
     ]);
 
-    const fleetScoped = (rows: any[] | null) => fleetId ? (rows ?? []).filter((row) => row.fleet_id === fleetId) : (rows ?? []);\n    setVehicles(fleetScoped(vehs) as VehicleRow[]);
+    const fleetScoped = (rows: any[] | null) => fleetId ? (rows ?? []).filter((row) => row.fleet_id === fleetId) : (rows ?? []);
+    setVehicles(fleetScoped(vehs) as VehicleRow[]);
     setDevices(fleetScoped(devs) as DeviceRow[]);
     setImports(fleetScoped(imps) as ImportRow[]);
     setMaintenances(fleetScoped(maints) as AlertMaintenance[]);
