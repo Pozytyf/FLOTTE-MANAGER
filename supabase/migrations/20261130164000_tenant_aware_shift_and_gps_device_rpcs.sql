@@ -448,14 +448,10 @@ BEGIN
     'oil_km_remaining', CASE WHEN v_vehicle.next_oil_change IS NULL THEN NULL ELSE v_vehicle.next_oil_change - v_vehicle.mileage - v_mileage_added END
   );
 END;
-$function$
-
+$function$;
 
 REVOKE ALL ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) TO authenticated, service_role;
-
-REVOKE ALL ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) TO authenticated;
 
 
 -- Fleet managers need the name of their single assigned company for the
