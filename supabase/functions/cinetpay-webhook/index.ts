@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
       return json({ error: "type de contenu non accepté" }, 415);
     }
 
-    if (!/^VTC\d{10,32}$/.test(transactionId)) {
+    if (!isValidCinetPayTransactionId(transactionId)) {
       return json({ error: "transaction invalide" }, 400);
     }
 
