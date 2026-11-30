@@ -50,7 +50,7 @@
 
 ### Validation
 - Les tests unitaires couvrent le cache multi-compte, la file hors ligne, les seuils d'alerte et la validation des URL de retour.
-- Le pipeline GitHub valide typecheck, lint, tests et build. Le dernier pipeline du commit `296f4536` est en cours au moment de la mise à jour.
+- Le pipeline GitHub complet est vert sur le commit `d5e98391172a0b978ba5a90ed7cfca8748ada855` : installation Bun verrouillée, vérification Deno de toutes les Edge Functions, typecheck frontend, lint, tests unitaires et build.
 - Les migrations ne sont pas appliquées à une base Supabase : l'accès au projet configuré demeure refusé. Aucune modification distante ou de production n'a été exécutée.
 
 ### Gates restant obligatoires
