@@ -59,6 +59,7 @@ interface Vehicle {
   id: string;
   model: string;
   plate_number: string;
+  fleet_id?: string | null;
 }
 
 const Incomes = () => {
@@ -98,7 +99,7 @@ const Incomes = () => {
 
   const fetchVehicles = useCallback(async () => {
     if (!user || !companyId) return;
-    let query = (supabase as any).from("vehicles").select("id, model, plate_number").eq("company_id", companyId);
+    let query = (supabase as any).from("vehicles").select("id, model, plate_number, fleet_id").eq("company_id", companyId);
     if (fleetId) query = query.eq("fleet_id", fleetId);
     const { data } = await query;
     setVehicles(data || []);
@@ -187,7 +188,7 @@ const Incomes = () => {
 
     const payload = {
       company_id: companyId,
-      fleet_id: fleetId,
+      fleet_id: vehicles.find((vehicle) => vehicle.id === formData.vehicle_id)?.fleet_id ?? fleetId,
       date: formData.date,
       amount: parseFloat(formData.amount),
       payment_method: formData.payment_method,
