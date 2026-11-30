@@ -7,6 +7,65 @@ CREATE SCHEMA IF NOT EXISTS private;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon;
 GRANT USAGE ON SCHEMA private TO authenticated;
 
+-- A fleet manager may supervise several fleets, but only inside one company.
+-- Derive company_id from the fleet (never trust a client-supplied value) and
+-- reject assignments spanning multiple companies or users without the role.
+CREATE OR REPLACE FUNCTION private.enforce_fleet_manager_company_scope()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $
+DECLARE
+  _fleet_company_id uuid;
+BEGIN
+  SELECT f.company_id
+    INTO _fleet_company_id
+  FROM public.fleets AS f
+  WHERE f.id = NEW.fleet_id;
+
+  IF _fleet_company_id IS NULL THEN
+    RAISE EXCEPTION 'Fleet % does not exist', NEW.fleet_id
+      USING ERRCODE = '23503';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.user_roles AS ur
+    WHERE ur.user_id = NEW.user_id
+      AND ur.role = 'fleet_manager'::public.app_role
+  ) THEN
+    RAISE EXCEPTION 'User % is not a fleet manager', NEW.user_id
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.fleet_memberships AS fm
+    WHERE fm.user_id = NEW.user_id
+      AND fm.company_id <> _fleet_company_id
+      AND fm.id IS DISTINCT FROM NEW.id
+  ) THEN
+    RAISE EXCEPTION 'A fleet manager can only be assigned within one company'
+      USING ERRCODE = '23514';
+  END IF;
+
+  NEW.company_id := _fleet_company_id;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS enforce_fleet_manager_company_scope
+  ON public.fleet_memberships;
+CREATE TRIGGER enforce_fleet_manager_company_scope
+BEFORE INSERT OR UPDATE OF fleet_id, user_id
+ON public.fleet_memberships
+FOR EACH ROW
+EXECUTE FUNCTION private.enforce_fleet_manager_company_scope();
+
+REVOKE ALL ON FUNCTION private.enforce_fleet_manager_company_scope()
+  FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION private.has_app_role(_role public.app_role)
 RETURNS boolean
 LANGUAGE sql
