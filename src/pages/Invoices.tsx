@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,8 @@ const emptyForm = () => ({
 
 const Invoices = () => {
   const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const requestVersion = useRef(0);
   const { toast } = useToast();
   const { t, i18n } = useTranslation();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -70,22 +72,40 @@ const Invoices = () => {
   const [formData, setFormData] = useState(emptyForm);
 
   const fetchInvoices = useCallback(async () => {
-    if (!user) return;
+    if (!userId) {
+      setInvoices([]);
+      setLoading(false);
+      return;
+    }
+    const requestId = ++requestVersion.current;
     const { data, error } = await supabase
       .from("invoices")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .order("created_at", { ascending: false });
-    if (error) toast({ title: t("common.error"), description: error.message, variant: "destructive" });
+    if (requestId !== requestVersion.current) return;
+    if (error) {
+      toast({ title: t("common.error"), description: error.message, variant: "destructive" });
+    }
     setInvoices((data as unknown as Invoice[]) || []);
     setLoading(false);
-  }, [user, toast, t]);
+  }, [userId, toast, t]);
 
-  useEffect(() => {
-    if (user) {
-      void fetchInvoices();
-    }
-  }, [user, fetchInvoices]);
+  // Clear account-owned invoice state before paint and ignore stale responses.
+  useLayoutEffect(() => {
+    requestVersion.current += 1;
+    setInvoices([]);
+    setLoading(Boolean(userId));
+    setDialogOpen(false);
+    setEditingInvoice(null);
+    setDeleteId(null);
+    if (userId) void fetchInvoices();
+    else setLoading(false);
+
+    return () => {
+      requestVersion.current += 1;
+    };
+  }, [userId, fetchInvoices]);
 
   const updateItem = (index: number, field: keyof InvoiceItem, value: string | number) => {
     const newItems = items.map((item, i) => (i === index ? { ...item, [field]: value } : item));
