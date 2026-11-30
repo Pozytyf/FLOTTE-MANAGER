@@ -142,37 +142,27 @@ const Shifts = () => {
       ? formatInspectionSummary(startInspectionDone)
       : null;
 
-    const { data, error } = await supabase
-      .from("shifts")
-      .insert({
-        user_id: user?.id,
-        vehicle_id: selectedVehicle,
-        start_mileage: mileage,
-        status: "active",
-        notes: initialNotes,
-      })
-      .select("*, vehicles(model, plate_number)")
-      .single();
+    const { data: startResult, error } = await supabase.rpc("start_shift", {
+      p_vehicle_id: selectedVehicle,
+      p_start_mileage: mileage,
+      p_notes: initialNotes,
+    });
 
-    if (error) {
+    const result = startResult as unknown as { status?: string; shift?: Omit<Shift, "vehicles"> } | null;
+    if (error || result?.status !== "started" || !result.shift?.id) {
+      console.error("Atomic shift start failed:", error?.message ?? "unexpected RPC response");
       toast({ title: t("common.error"), description: t("shifts.cannotStart"), variant: "destructive" });
       return;
     }
-    const { error: vehicleError } = await supabase
-      .from("vehicles")
-      .update({ mileage })
-      .eq("id", selectedVehicle);
-    if (vehicleError) {
-      toast({
-        title: t("shifts.closeWarningTitle"),
-        description: t("shifts.vehicleMileageNotUpdated"),
-        variant: "destructive",
-      });
-    } else {
-      triggerAlertsRefresh();
-    }
-    setActiveShift(data);
-    setShifts((prev) => [data, ...prev]);
+
+    const selected = vehicles.find((vehicle) => vehicle.id === selectedVehicle);
+    const startedShift: Shift = {
+      ...result.shift,
+      vehicles: selected ? { model: selected.model, plate_number: selected.plate_number } : undefined,
+    };
+    triggerAlertsRefresh();
+    setActiveShift(startedShift);
+    setShifts((prev) => [startedShift, ...prev]);
     setStartDialogOpen(false);
     resetForm();
     toast({ title: t("shifts.shiftStarted"), description: t("shifts.goodWork") });
