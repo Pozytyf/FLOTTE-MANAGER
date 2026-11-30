@@ -1,0 +1,79 @@
+-- Tenant isolation regression tests.
+-- Run after migrations with: supabase test db
+BEGIN;
+SELECT plan(12);
+
+-- Synthetic users are transaction-scoped and never reach a deployed project.
+INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
+VALUES
+  ('10000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'manager-a@test.invalid', '', now()),
+  ('10000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'manager-b@test.invalid', '', now()),
+  ('10000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'fleet-a1@test.invalid', '', now()),
+  ('10000000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'platform-admin@test.invalid', '', now());
+
+INSERT INTO public.user_roles (user_id, role) VALUES
+  ('10000000-0000-4000-8000-000000000001', 'manager'),
+  ('10000000-0000-4000-8000-000000000002', 'manager'),
+  ('10000000-0000-4000-8000-000000000003', 'fleet_manager'),
+  ('10000000-0000-4000-8000-000000000004', 'admin');
+
+INSERT INTO public.companies (id, name) VALUES
+  ('20000000-0000-4000-8000-000000000001', 'Company A'),
+  ('20000000-0000-4000-8000-000000000002', 'Company B');
+
+INSERT INTO public.fleets (id, company_id, name) VALUES
+  ('30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'A - Fleet 1'),
+  ('30000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', 'A - Fleet 2'),
+  ('30000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000002', 'B - Fleet 1');
+
+INSERT INTO public.company_memberships (company_id, user_id) VALUES
+  ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001'),
+  ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002');
+
+INSERT INTO public.fleet_memberships (fleet_id, user_id) VALUES
+  ('30000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003');
+
+INSERT INTO public.vehicles (id, user_id, company_id, fleet_id, model, plate_number)
+VALUES
+  ('40000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'Model A1', 'TEST-A1'),
+  ('40000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002', 'Model A2', 'TEST-A2'),
+  ('40000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000003', 'Model B1', 'TEST-B1');
+
+SET LOCAL ROLE authenticated;
+
+-- Manager A: both fleets in company A, never company B.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+SELECT is((SELECT count(*)::int FROM public.companies), 1, 'manager sees only their company');
+SELECT is((SELECT count(*)::int FROM public.fleets), 2, 'manager sees every fleet in their company');
+SELECT is((SELECT count(*)::int FROM public.vehicles), 2, 'manager sees all vehicles in their company');
+
+-- Manager B: no rows from company A.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+SELECT is((SELECT count(*)::int FROM public.companies), 1, 'second manager sees only the second company');
+SELECT is((SELECT count(*)::int FROM public.fleets), 1, 'second manager sees only the second company fleet');
+SELECT is((SELECT count(*)::int FROM public.vehicles), 1, 'second manager cannot read company A vehicles');
+
+-- Fleet manager: only the one explicitly assigned fleet.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+SELECT is((SELECT count(*)::int FROM public.companies), 0, 'fleet manager has no company-wide directory access');
+SELECT is((SELECT count(*)::int FROM public.fleets), 1, 'fleet manager sees only assigned fleet');
+SELECT is((SELECT count(*)::int FROM public.vehicles), 1, 'fleet manager sees only assigned fleet vehicles');
+
+-- A fleet manager cannot create data in an unassigned company's fleet.
+SELECT throws_ok(
+  $$INSERT INTO public.vehicles (user_id, company_id, fleet_id, model, plate_number)
+    VALUES ('10000000-0000-4000-8000-000000000003',
+            '20000000-0000-4000-8000-000000000002',
+            '30000000-0000-4000-8000-000000000003',
+            'Forbidden', 'NO-ACCESS')$$,
+  '42501',
+  'fleet manager cannot insert into an unassigned fleet'
+);
+
+-- The global admin can see all tenants and operational rows.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
+SELECT is((SELECT count(*)::int FROM public.companies), 2, 'admin sees every company');
+SELECT is((SELECT count(*)::int FROM public.vehicles), 3, 'admin sees every vehicle');
+
+SELECT * FROM finish();
+ROLLBACK;
