@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-
-export type UserRole = "admin" | "driver";
+import { parseUserRole, type UserRole } from "@/lib/roleResolution";
 
 interface UseUserRoleReturn {
   role: UserRole | null;
@@ -16,14 +15,17 @@ export const useUserRole = (): UseUserRoleReturn => {
   const { user } = useAuth();
   const [role, setRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(true);
+  const requestVersion = useRef(0);
 
   const fetchRole = useCallback(async () => {
+    const request = ++requestVersion.current;
     if (!user) {
       setRole(null);
       setLoading(false);
       return;
     }
 
+    setLoading(true);
     try {
       const { data, error } = await supabase
         .from("user_roles")
@@ -31,22 +33,29 @@ export const useUserRole = (): UseUserRoleReturn => {
         .eq("user_id", user.id)
         .maybeSingle();
 
+      // Ignore responses from a previous account or an obsolete refetch.
+      if (request !== requestVersion.current) return;
       if (error) {
         console.error("Error fetching user role:", error);
-        setRole("driver");
+        setRole(null);
       } else {
-        setRole((data?.role as UserRole) || "driver");
+        setRole(parseUserRole(data?.role));
       }
     } catch (err) {
-      console.error("Error fetching user role:", err);
-      setRole("driver");
+      if (request === requestVersion.current) {
+        console.error("Error fetching user role:", err);
+        setRole(null);
+      }
     } finally {
-      setLoading(false);
+      if (request === requestVersion.current) setLoading(false);
     }
   }, [user]);
 
   useEffect(() => {
     void fetchRole();
+    return () => {
+      requestVersion.current += 1;
+    };
   }, [fetchRole]);
 
   return {
