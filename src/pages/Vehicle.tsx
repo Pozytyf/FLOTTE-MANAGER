@@ -84,11 +84,9 @@ const Vehicle = () => {
 
   const fetchDrivers = useCallback(async () => {
     if (!user || !companyId) return;
-    const { data } = await supabase
-      .from("drivers")
-      .select("id, first_name, last_name")
-      .eq("company_id", companyId)
-      .order("first_name", { ascending: true });
+    let query = (supabase as any).from("drivers").select("id, first_name, last_name").eq("company_id", companyId).order("first_name", { ascending: true });
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data } = await query;
     if (data) setDrivers(data);
   }, [user, companyId, fleetId]);
 
@@ -97,11 +95,9 @@ const Vehicle = () => {
       setLoading(false);
       return;
     }
-    const { data, error } = await supabase
-      .from("vehicles")
-      .select("*")
-      .eq("company_id", companyId)
-      .order("created_at", { ascending: false });
+    let query = (supabase as any).from("vehicles").select("*").eq("company_id", companyId).order("created_at", { ascending: false });
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data, error } = await query;
     if (error) {
       toast({
         title: t("common.error"),
@@ -115,11 +111,10 @@ const Vehicle = () => {
   }, [user, companyId, toast, t]);
 
   const fetchMaintenances = useCallback(async () => {
-    if (!user) return;
-    const { data } = await supabase
-      .from("maintenance")
-      .select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km")
-      .eq("company_id", companyId);
+    if (!user || !companyId) return;
+    let query = (supabase as any).from("maintenance").select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km").eq("company_id", companyId);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data } = await query;
     if (data) setMaintenances(data);
   }, [user, companyId]);
 
