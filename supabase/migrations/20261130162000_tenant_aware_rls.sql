@@ -15,7 +15,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $$
 DECLARE
   _fleet_company_id uuid;
 BEGIN
@@ -53,7 +53,7 @@ BEGIN
   NEW.company_id := _fleet_company_id;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS enforce_fleet_manager_company_scope
   ON public.fleet_memberships;
