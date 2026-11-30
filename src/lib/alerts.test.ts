@@ -102,3 +102,31 @@ describe("oil change alerts by distance since last oil change", () => {
     expect(alerts[0].daysRemaining).toBe(-300);
   });
 });
+
+
+describe("document alert thresholds", () => {
+  const base = {
+    vehicles: [],
+    drivers: [],
+    oilMaintenances: [],
+  };
+
+  it("honors an explicit zero-day alert threshold", () => {
+    const alerts = computeAlerts(
+      { ...base, documents: [{ id: "doc-1", name: "Assurance", doc_type: "insurance", expiry_date: "2026-12-10", alert_days: 0 }] },
+      DEFAULT_ALERT_THRESHOLDS,
+      new Date("2026-11-30T00:00:00Z"),
+    );
+    expect(alerts).toHaveLength(0);
+  });
+
+  it("still alerts on the expiry date when the threshold is zero", () => {
+    const alerts = computeAlerts(
+      { ...base, documents: [{ id: "doc-1", name: "Assurance", doc_type: "insurance", expiry_date: "2026-11-30", alert_days: 0 }] },
+      DEFAULT_ALERT_THRESHOLDS,
+      new Date("2026-11-30T00:00:00Z"),
+    );
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].type).toBe("document");
+  });
+});
