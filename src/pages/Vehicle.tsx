@@ -55,6 +55,7 @@ interface Driver {
   first_name: string;
   last_name: string;
   fleet_id?: string | null;
+  assigned_vehicle_id?: string | null;
 }
 
 const Vehicle = () => {
@@ -86,7 +87,7 @@ const Vehicle = () => {
 
   const fetchDrivers = useCallback(async () => {
     if (!user || !companyId) return;
-    let query = (supabase as any).from("drivers").select("id, first_name, last_name, fleet_id").eq("company_id", companyId).order("first_name", { ascending: true });
+    let query = (supabase as any).from("drivers").select("id, first_name, last_name, fleet_id, assigned_vehicle_id").eq("company_id", companyId).order("first_name", { ascending: true });
     if (fleetId) query = query.eq("fleet_id", fleetId);
     const { data } = await query;
     if (data) setDrivers(data);
@@ -141,6 +142,13 @@ const Vehicle = () => {
         .eq("id", previousDriverId);
     }
     if (nextDriverId) {
+      const nextDriver = drivers.find((driver) => driver.id === nextDriverId);
+      if (nextDriver?.assigned_vehicle_id && nextDriver.assigned_vehicle_id !== vehicleId) {
+        await (supabase as any).from("vehicles")
+          .update({ assigned_driver_id: null })
+          .eq("id", nextDriver.assigned_vehicle_id)
+          .eq("company_id", companyId);
+      }
       await (supabase as any).from("drivers")
         .update({ assigned_vehicle_id: vehicleId, company_id: companyId, fleet_id: fleetId ?? drivers.find((driver) => driver.id === nextDriverId)?.fleet_id ?? null })
         .eq("id", nextDriverId);
