@@ -98,10 +98,9 @@ const Expenses = () => {
 
   const fetchVehicles = useCallback(async () => {
     if (!user || !companyId) return;
-    const { data } = await (supabase as any)
-      .from("vehicles")
-      .select("id, model, plate_number")
-      .eq("company_id", companyId);
+    let query = (supabase as any).from("vehicles").select("id, model, plate_number").eq("company_id", companyId);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data } = await query;
     setVehicles(data || []);
   }, [user, companyId, fleetId]);
 
@@ -112,6 +111,7 @@ const Expenses = () => {
       .select("id, date, category, amount, description, vehicle_id")
       .eq("company_id", companyId)
       .order("date", { ascending: false });
+    if (fleetId) query = query.eq("fleet_id", fleetId);
 
     if (startDate) {
       query = query.gte("date", startDate);
