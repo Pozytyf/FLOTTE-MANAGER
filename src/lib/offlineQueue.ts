@@ -168,15 +168,17 @@ export interface BackendError { message: string; code?: string }
 export interface BackendResult { error: BackendError | null; data?: unknown }
 
 type Awaitable<T> = PromiseLike<T>;
-interface SelectableFilter {
-  eq(column: string, value: unknown): SelectableFilter;
+interface SelectableResult {
   select(columns: string): Awaitable<BackendResult>;
+}
+interface OwnerFilter extends SelectableResult {
+  eq(column: string, value: unknown): SelectableResult;
 }
 export interface SyncClient {
   from(table: string): {
     insert(values: Record<string, unknown>): Awaitable<BackendResult>;
-    update(values: Record<string, unknown>): { eq(column: string, value: unknown): SelectableFilter };
-    delete(): { eq(column: string, value: unknown): SelectableFilter };
+    update(values: Record<string, unknown>): { eq(column: string, value: unknown): OwnerFilter };
+    delete(): { eq(column: string, value: unknown): OwnerFilter };
   };
 }
 
