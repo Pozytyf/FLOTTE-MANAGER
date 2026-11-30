@@ -163,7 +163,7 @@ const VehicleGps = () => {
   }, [vehicleId, companyId, fleetId, t, toast]);
 
   const fetchDevice = useCallback(async () => {
-    if (!vehicleId) return;
+    if (!vehicleId || !companyId) return;
     let query = (supabase as any).from("vehicle_gps_devices").select("id, imei, is_active, last_seen_at, last_latitude, last_longitude").eq("vehicle_id", vehicleId).eq("company_id", companyId);
     if (fleetId) query = query.eq("fleet_id", fleetId);
     const { data, error } = await query.maybeSingle();
@@ -175,7 +175,7 @@ const VehicleGps = () => {
   }, [vehicleId, companyId, fleetId, t, toast]);
 
   const fetchMaintenances = useCallback(async () => {
-    if (!vehicleId) return;
+    if (!vehicleId || !companyId) return;
     let query = (supabase as any).from("maintenance").select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km").eq("vehicle_id", vehicleId).eq("company_id", companyId);
     if (fleetId) query = query.eq("fleet_id", fleetId);
     const { data } = await query;
@@ -298,7 +298,7 @@ const VehicleGps = () => {
   };
 
   const handleRegisterDevice = async () => {
-    if (!vehicleId) return;
+    if (!vehicleId || !companyId) return;
     const normalizedImei = imei.trim();
     if (!/^\d{15}$/.test(normalizedImei)) {
       toast({ title: t("common.error"), description: t("gps.invalidImei"), variant: "destructive" });
@@ -330,7 +330,7 @@ const VehicleGps = () => {
   };
 
   const handleUnregisterDevice = async () => {
-    if (!vehicleId) return;
+    if (!vehicleId || !companyId) return;
     setSavingDevice(true);
     try {
       const { error } = await (supabase as any).rpc("unregister_teltonika_device", {
