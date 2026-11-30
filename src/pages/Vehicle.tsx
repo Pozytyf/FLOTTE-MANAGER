@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import { triggerAlertsRefresh } from "@/hooks/useAlerts";
 import {
   computeVehicleOilChangeMetrics,
@@ -56,6 +57,7 @@ interface Driver {
 
 const Vehicle = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const { toast } = useToast();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -81,24 +83,24 @@ const Vehicle = () => {
   });
 
   const fetchDrivers = useCallback(async () => {
-    if (!user) return;
+    if (!user || !companyId) return;
     const { data } = await supabase
       .from("drivers")
       .select("id, first_name, last_name")
-      .eq("user_id", user.id)
+      .eq("company_id", companyId)
       .order("first_name", { ascending: true });
     if (data) setDrivers(data);
-  }, [user]);
+  }, [user, companyId, fleetId]);
 
   const fetchVehicles = useCallback(async () => {
-    if (!user) {
+    if (!user || !companyId) {
       setLoading(false);
       return;
     }
     const { data, error } = await supabase
       .from("vehicles")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("company_id", companyId)
       .order("created_at", { ascending: false });
     if (error) {
       toast({
@@ -110,16 +112,16 @@ const Vehicle = () => {
       setVehicles(data || []);
     }
     setLoading(false);
-  }, [user, toast, t]);
+  }, [user, companyId, toast, t]);
 
   const fetchMaintenances = useCallback(async () => {
     if (!user) return;
     const { data } = await supabase
       .from("maintenance")
       .select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km")
-      .eq("user_id", user.id);
+      .eq("company_id", companyId);
     if (data) setMaintenances(data);
-  }, [user]);
+  }, [user, companyId]);
 
   useEffect(() => {
     if (user) {
@@ -129,7 +131,7 @@ const Vehicle = () => {
     } else {
       setLoading(false);
     }
-  }, [user, fetchVehicles, fetchDrivers, fetchMaintenances]);
+  }, [user, companyId, fetchVehicles, fetchDrivers, fetchMaintenances]);
 
   const syncDriverAssignment = async (
     vehicleId: string,
@@ -164,6 +166,8 @@ const Vehicle = () => {
     const nextDriverId = formData.assigned_driver_id || null;
     const vehicleData = {
       user_id: user.id,
+      company_id: companyId,
+      fleet_id: fleetId,
       model: formData.model.trim(),
       plate_number: formData.plate_number.trim(),
       mileage: parseInt(formData.mileage, 10),
