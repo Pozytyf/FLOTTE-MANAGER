@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS public.demo_login_rate_limits (
 
 REVOKE ALL ON TABLE public.demo_login_rate_limits FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE public.demo_login_rate_limits TO service_role;
+CREATE INDEX IF NOT EXISTS demo_login_rate_limits_window_idx ON public.demo_login_rate_limits (window_started_at);
 
 CREATE OR REPLACE FUNCTION public.consume_demo_login_rate_limit(
   p_key_hash text,
@@ -21,6 +22,10 @@ AS $$
 DECLARE
   v_count integer;
 BEGIN
+  -- Keep pseudonymous client keys only for a short period.
+  DELETE FROM public.demo_login_rate_limits
+   WHERE window_started_at < now() - interval '1 day';
+
   IF p_key_hash IS NULL OR p_key_hash !~ '^[a-f0-9]{64}$'
      OR p_limit < 1 OR p_limit > 100
      OR p_window_seconds < 60 OR p_window_seconds > 3600 THEN
