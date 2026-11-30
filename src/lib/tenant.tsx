@@ -91,20 +91,20 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, [companyId, role]);
 
-  const setCompanyId = (id: string) => {
+  const setCompanyId = useCallback((id: string) => {
     if (!companies.some((company) => company.id === id)) return;
     setCompanyIdState(id); setFleetIdState(null);
-  };
-  const setFleetId = (id: string | null) => {
+  }, [companies]);
+  const setFleetId = useCallback((id: string | null) => {
     if (id !== null && !fleets.some((fleet) => fleet.id === id && fleet.company_id === companyId)) return;
     setFleetIdState(id);
-  };
+  }, [fleets, companyId]);
   const value = useMemo(() => ({
     role, companies, fleets, companyId, fleetId, loading, setCompanyId, setFleetId,
     canManageCompany: role === "admin" || role === "manager",
     canManageFleet: role === "admin" || role === "manager" || role === "fleet_manager",
     refresh,
-  }), [role, companies, fleets, companyId, fleetId, loading, refresh]);
+  }), [role, companies, fleets, companyId, fleetId, loading, refresh, setCompanyId, setFleetId]);
   return <TenantContext.Provider value={value}>{children}</TenantContext.Provider>;
 }
 
