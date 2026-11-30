@@ -1,47 +1,51 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useAlerts } from "@/hooks/useAlerts";
+import { useAuth } from "@/lib/auth";
 
-const NOTIFICATION_COOLDOWN_KEY = "vtc_notification_cooldown";
+const NOTIFICATION_COOLDOWN_PREFIX = "vtc_notification_cooldown_";
 const COOLDOWN_MS = 8 * 60 * 60 * 1000; // 8 hours
 
 export const usePushNotifications = () => {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const { alerts } = useAlerts();
   const { t } = useTranslation();
-  const hasNotified = useRef(false);
+  const notifiedUserId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (hasNotified.current) return;
-    if (!("Notification" in window)) return;
-    if (Notification.permission !== "granted") return;
-    if (alerts.length === 0) return;
+    if (!userId || notifiedUserId.current === userId) return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
 
-    // Check cooldown
-    const lastNotified = localStorage.getItem(NOTIFICATION_COOLDOWN_KEY);
-    if (lastNotified && Date.now() - parseInt(lastNotified) < COOLDOWN_MS) return;
+    // Cooldown belongs to the account, not to the browser profile.
+    const cooldownKey = `${NOTIFICATION_COOLDOWN_PREFIX}${userId}`;
+    const lastNotified = Number(localStorage.getItem(cooldownKey) ?? 0);
+    if (Number.isFinite(lastNotified) && lastNotified > 0 && Date.now() - lastNotified < COOLDOWN_MS) return;
 
-    hasNotified.current = true;
+    const errorAlerts = alerts.filter((alert) => alert.severity === "error");
+    const warningAlerts = alerts.filter((alert) => alert.severity === "warning");
+    if (errorAlerts.length === 0 && warningAlerts.length === 0) return;
 
-    // Group alerts by severity
-    const errorAlerts = alerts.filter(a => a.severity === "error");
-    const warningAlerts = alerts.filter(a => a.severity === "warning");
+    const urgent = errorAlerts.length > 0;
+    const selected = urgent ? errorAlerts : warningAlerts;
+    const body = selected
+      .slice(0, 3)
+      .map((alert) => `${urgent ? "⚠️" : "🔔"} ${alert.title}: ${alert.message}`)
+      .join("\n");
 
-    if (errorAlerts.length > 0) {
-      const body = errorAlerts.slice(0, 3).map(a => `⚠️ ${a.title}: ${a.message}`).join("\n");
-      new Notification(t("notifications.urgentTitle"), {
-        body,
-        icon: "/pwa-192x192.png",
-        tag: "vtc-urgent-alerts",
-      });
-    } else if (warningAlerts.length > 0) {
-      const body = warningAlerts.slice(0, 3).map(a => `🔔 ${a.title}: ${a.message}`).join("\n");
-      new Notification(t("notifications.reminderTitle"), {
-        body,
-        icon: "/pwa-192x192.png",
-        tag: "vtc-warning-alerts",
-      });
+    try {
+      new Notification(
+        t(urgent ? "notifications.urgentTitle" : "notifications.reminderTitle"),
+        {
+          body,
+          icon: "/pwa-192x192.png",
+          tag: urgent ? `vtc-urgent-alerts-${userId}` : `vtc-warning-alerts-${userId}`,
+        },
+      );
+      localStorage.setItem(cooldownKey, Date.now().toString());
+      notifiedUserId.current = userId;
+    } catch (error) {
+      console.error("Unable to display browser notification:", error);
     }
-
-    localStorage.setItem(NOTIFICATION_COOLDOWN_KEY, Date.now().toString());
-  }, [alerts, t]);
+  }, [alerts, t, userId]);
 };
