@@ -43,6 +43,22 @@ CREATE POLICY "Users can delete their recurring expenses" ON public.recurring_ex
 CREATE INDEX IF NOT EXISTS recurring_expenses_due_idx
   ON public.recurring_expenses (next_due_date) WHERE active;
 
+-- Link financial entries to shifts, and recurring expenses to generated rows.
+ALTER TABLE public.incomes
+  ADD COLUMN IF NOT EXISTS shift_id uuid REFERENCES public.shifts(id) ON DELETE SET NULL;
+ALTER TABLE public.expenses
+  ADD COLUMN IF NOT EXISTS shift_id uuid REFERENCES public.shifts(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS incomes_shift_id_key
+  ON public.incomes(shift_id) WHERE shift_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS expenses_shift_id_key
+  ON public.expenses(shift_id) WHERE shift_id IS NOT NULL;
+ALTER TABLE public.expenses
+  ADD COLUMN IF NOT EXISTS recurring_expense_id uuid
+  REFERENCES public.recurring_expenses(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS expenses_recurring_date_key
+  ON public.expenses(recurring_expense_id, date)
+  WHERE recurring_expense_id IS NOT NULL;
+
 -- Notification preferences and delivery log.
 CREATE TABLE IF NOT EXISTS public.notification_preferences (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
