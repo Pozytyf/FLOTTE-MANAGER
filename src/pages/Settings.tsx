@@ -176,7 +176,7 @@ const Settings = () => {
     if (!file || !user) return;
 
     const validation = validateAvatarUpload(file);
-    if (!validation.ok) {
+    if ("reason" in validation) {
       toast({
         title: t("common.error"),
         description:
