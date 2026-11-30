@@ -141,7 +141,14 @@ const Shifts = () => {
     setEndDialogOpen(false);
     setEditDialogOpen(false);
     setInspectionDialogOpen(false);
-    resetForm();
+    setSelectedVehicle("");
+    setStartMileage("");
+    setEndMileage("");
+    setTotalRevenue("");
+    setFuelCost("");
+    setNotes("");
+    setStartInspectionDone(null);
+    setEndInspectionDone(null);
     setLoading(Boolean(userId));
     if (userId) void fetchData();
     else setLoading(false);
