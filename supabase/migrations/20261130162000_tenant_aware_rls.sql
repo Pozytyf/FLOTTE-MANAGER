@@ -417,7 +417,8 @@ BEGIN
       'OR private.can_access_company(company_id) ' ||
       'OR private.can_access_fleet(fleet_id)';
 
-    select_predicate := '(' || tenant_predicate || ')';
+    select_predicate := '(' || tenant_predicate ||
+      ') OR private.is_driver_owner_in_tenant(user_id, company_id, fleet_id)';
 
     IF t = 'drivers' THEN
       select_predicate := select_predicate ||
