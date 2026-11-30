@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(40);
+SELECT plan(45);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -238,6 +238,48 @@ SELECT is(
   'closed',
   'linked driver can close their own tenant shift'
 );
+
+
+-- The second manager can perform the same transactional workflow in company B.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+SELECT is(
+  public.start_shift('40000000-0000-4000-8000-000000000003', 0, 'company B manager test')->>'status',
+  'started',
+  'company B manager can start a shift in company B'
+);
+SELECT is(
+  public.close_shift(
+    (SELECT id FROM public.shifts WHERE vehicle_id = '40000000-0000-4000-8000-000000000003' AND status = 'active'),
+    1, 40, 4, 'company B manager test', current_date
+  )->>'status',
+  'closed',
+  'company B manager can close a shift in company B'
+);
+
+-- Platform admin retains global operational access across both companies.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
+SELECT is(
+  public.start_shift('40000000-0000-4000-8000-000000000003', 1, 'platform admin test')->>'status',
+  'started',
+  'platform admin can start a shift across company boundaries'
+);
+SELECT is(
+  public.close_shift(
+    (SELECT id FROM public.shifts WHERE vehicle_id = '40000000-0000-4000-8000-000000000003' AND status = 'active'),
+    2, 30, 3, 'platform admin test', current_date
+  )->>'status',
+  'closed',
+  'platform admin can close a shift across company boundaries'
+);
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000005', true);
+SELECT throws_ok(
+  $SELECT public.start_shift('40000000-0000-4000-8000-000000000003', 2, 'unassigned vehicle attempt')$,
+  '42501',
+  'vehicle_not_found_or_forbidden',
+  'driver cannot start a shift with another company vehicle'
+);
+
 
 SELECT * FROM finish();
 ROLLBACK;
