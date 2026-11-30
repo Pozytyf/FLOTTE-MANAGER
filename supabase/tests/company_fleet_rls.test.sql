@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(36);
+SELECT plan(40);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -192,6 +192,36 @@ SELECT is(
      AND vehicle_id = '40000000-0000-4000-8000-000000000002'),
   1,
   'shift closure writes fuel expense into the vehicle tenant'
+);
+
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+SELECT throws_ok(
+  $SELECT public.start_shift('40000000-0000-4000-8000-000000000002', 5, 'cross-company attempt')$,
+  '42501',
+  'vehicle_not_found_or_forbidden',
+  'manager from company B cannot start a shift in company A'
+);
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+SELECT is(
+  public.start_shift('40000000-0000-4000-8000-000000000001', 0, 'fleet manager tenant test')->>'status',
+  'started',
+  'fleet manager can start a shift in an assigned fleet'
+);
+SELECT is(
+  public.close_shift(
+    (SELECT id FROM public.shifts WHERE vehicle_id = '40000000-0000-4000-8000-000000000001' AND status = 'active'),
+    1, 50, 5, 'fleet manager tenant test', current_date
+  )->>'status',
+  'closed',
+  'fleet manager can close a shift in an assigned fleet'
+);
+SELECT throws_ok(
+  $SELECT public.start_shift('40000000-0000-4000-8000-000000000002', 5, 'unassigned fleet attempt')$,
+  '42501',
+  'vehicle_not_found_or_forbidden',
+  'fleet manager cannot start a shift in an unassigned fleet'
 );
 
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000005', true);
