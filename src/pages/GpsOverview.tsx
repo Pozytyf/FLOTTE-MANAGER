@@ -99,24 +99,20 @@ const GpsOverview = () => {
     }
     setLoading(true);
     const [{ data: vehs }, { data: devs }, { data: imps }, { data: maints }] = await Promise.all([
-      supabase
-        .from("vehicles")
+      (supabase as any).from("vehicles")
         .select("id, model, plate_number, mileage, next_oil_change, fleet_id")
         .eq("company_id", companyId),
-      supabase
-        .from("vehicle_gps_devices")
+      (supabase as any).from("vehicle_gps_devices")
         .select("id, vehicle_id, imei, is_active, last_seen_at, last_latitude, last_longitude, fleet_id")
         .eq("company_id", companyId),
-      supabase
-        .from("vehicle_gps_imports")
+      (supabase as any).from("vehicle_gps_imports")
         .select(
           "id, vehicle_id, file_name, source, started_at, ended_at, point_count, distance_km, mileage_added, created_at, fleet_id"
         )
         .eq("company_id", companyId)
         .order("created_at", { ascending: false })
         .limit(50),
-      supabase
-        .from("maintenance")
+      (supabase as any).from("maintenance")
         .select(
           "id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km, fleet_id"
         )
@@ -148,8 +144,7 @@ const GpsOverview = () => {
     }
     let active = true;
     const loadPoints = async () => {
-      const { data } = await supabase
-        .from("vehicle_gps_points")
+      const { data } = await (supabase as any).from("vehicle_gps_points")
         .select("latitude, longitude, recorded_at")
         .eq("vehicle_id", selectedVehicleId)
         .eq("import_id", latestImport.id)
