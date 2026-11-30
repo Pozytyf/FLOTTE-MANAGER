@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/plans.ts";
+import { isExactCinetPayAmount, isValidCinetPayTransactionId } from "../_shared/payments.ts";
 
 const MAX_BODY_BYTES = 16_384;
 
@@ -83,7 +84,7 @@ Deno.serve(async (req) => {
 
     // A payment must match the expected amount exactly; overpayments are not
     // silently converted into a successful subscription.
-    if (status === "ACCEPTED" && Number.isFinite(paidAmount) && paidAmount === Number(payment.amount)) {
+    if (status === "ACCEPTED" && isExactCinetPayAmount(payment.amount, paidAmount)) {
       const { data: result, error } = await admin.rpc("process_cinetpay_payment", {
         p_transaction_id: transactionId,
         p_provider_payload: provider.data,
