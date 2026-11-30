@@ -58,6 +58,7 @@ interface Vehicle {
   id: string;
   model: string;
   plate_number: string;
+  fleet_id?: string | null;
   mileage: number;
   next_oil_change?: number | null;
 }
@@ -105,9 +106,9 @@ const Maintenance = () => {
   const fetchVehicles = useCallback(async () => {
     if (!userId || !companyId) { setVehicles([]); return; }
     const requestId = ++vehiclesRequestVersion.current;
-    const { data, error } = await (supabase as any).from("vehicles")
-      .select("id, model, plate_number, mileage, next_oil_change")
-      .eq("company_id", companyId);
+    let query = (supabase as any).from("vehicles").select("id, model, plate_number, mileage, next_oil_change, fleet_id").eq("company_id", companyId);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data, error } = await query;
     if (requestId !== vehiclesRequestVersion.current) return;
     if (error) {
       setVehicles([]);
@@ -120,10 +121,9 @@ const Maintenance = () => {
   const fetchMaintenances = useCallback(async () => {
     if (!userId || !companyId) { setMaintenances([]); setLoading(false); return; }
     const requestId = ++maintenanceRequestVersion.current;
-    const { data, error } = await (supabase as any).from("maintenance")
-      .select("*")
-      .eq("company_id", companyId)
-      .order("date", { ascending: false });
+    let query = (supabase as any).from("maintenance").select("*").eq("company_id", companyId).order("date", { ascending: false });
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data, error } = await query;
     if (requestId !== maintenanceRequestVersion.current) return;
     if (error) {
       setMaintenances([]);
@@ -218,7 +218,7 @@ const Maintenance = () => {
       addPendingChange("expenses", "insert", {
         user_id: user.id,
       company_id: companyId,
-      fleet_id: fleetId,
+      fleet_id: vehicles.find((vehicle) => vehicle.id === params.vehicleId)?.fleet_id ?? fleetId,
         amount: params.cost,
         category: "maintenance",
         date: params.date,
@@ -231,7 +231,7 @@ const Maintenance = () => {
     const { error } = await (supabase as any).from("expenses").insert({
       user_id: user.id,
       company_id: companyId,
-      fleet_id: fleetId,
+      fleet_id: vehicles.find((vehicle) => vehicle.id === params.vehicleId)?.fleet_id ?? fleetId,
       amount: params.cost,
       category: "maintenance",
       date: params.date,
@@ -345,7 +345,7 @@ const Maintenance = () => {
     const { error } = await (supabase as any).from("maintenance").insert({
       user_id: user.id,
       company_id: companyId,
-      fleet_id: fleetId,
+      fleet_id: vehicles.find((vehicle) => vehicle.id === vehicleIdOrNull)?.fleet_id ?? fleetId,
       type: formData.type,
       cost: parsedCost,
       date: formData.date,
