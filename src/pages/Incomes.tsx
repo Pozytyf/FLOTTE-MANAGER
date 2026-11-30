@@ -185,7 +185,9 @@ const Incomes = () => {
       return;
     }
 
-    const payload = {\n      company_id: companyId,\n      fleet_id: fleetId,
+    const payload = {
+      company_id: companyId,
+      fleet_id: fleetId,
       date: formData.date,
       amount: parseFloat(formData.amount),
       payment_method: formData.payment_method,
