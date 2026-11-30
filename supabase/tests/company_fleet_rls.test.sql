@@ -54,6 +54,11 @@ VALUES ('50000000-0000-4000-8000-000000000001',
         '30000000-0000-4000-8000-000000000001',
         '10000000-0000-4000-8000-000000000005', 'Driver', 'A1');
 
+-- Set the JWT identity for the SECURITY DEFINER vehicle-limit trigger. The
+-- fixture vehicles belong to the synthetic platform admin, so the trigger
+-- must evaluate the same identity that owns those rows.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
+
 INSERT INTO public.vehicles (id, user_id, company_id, fleet_id, assigned_driver_id, model, plate_number)
 VALUES
   ('40000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'Model A1', 'TEST-A1'),
