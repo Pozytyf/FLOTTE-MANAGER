@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import { usePendingSync } from "@/hooks/useOfflineCache";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,6 +63,7 @@ interface Vehicle {
 
 const Incomes = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const { toast } = useToast();
   const { t, i18n } = useTranslation();
   const lang = normalizeLanguage(i18n.language);
@@ -95,20 +97,20 @@ const Incomes = () => {
   }, [periodFilter]);
 
   const fetchVehicles = useCallback(async () => {
-    if (!user) return;
-    const { data } = await supabase
+    if (!user || !companyId) return;
+    const { data } = await (supabase as any)
       .from("vehicles")
       .select("id, model, plate_number")
-      .eq("user_id", user.id);
+      .eq("company_id", companyId);
     setVehicles(data || []);
-  }, [user]);
+  }, [user, companyId, fleetId]);
 
   const fetchIncomes = useCallback(async () => {
-    if (!user) return;
-    let query = supabase
+    if (!user || !companyId) return;
+    let query = (supabase as any)
       .from("incomes")
       .select("id, date, amount, payment_method, notes, vehicle_id")
-      .eq("user_id", user.id)
+      .eq("company_id", companyId)
       .order("date", { ascending: false });
 
     if (startDate) {
@@ -135,7 +137,7 @@ const Incomes = () => {
       setIncomes(filteredData);
     }
     setLoading(false);
-  }, [user, startDate, endDate, vehicleFilter, toast, t]);
+  }, [user, companyId, fleetId, startDate, endDate, vehicleFilter, toast, t]);
 
   useEffect(() => {
     void fetchVehicles();
@@ -175,7 +177,7 @@ const Incomes = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrors([]);
-    if (!user) return;
+    if (!user || !companyId) return;
 
     const validation = incomeSchema.safeParse(formData);
     if (!validation.success) {
@@ -183,7 +185,7 @@ const Incomes = () => {
       return;
     }
 
-    const payload = {
+    const payload = {\n      company_id: companyId,\n      fleet_id: fleetId,
       date: formData.date,
       amount: parseFloat(formData.amount),
       payment_method: formData.payment_method,
@@ -229,7 +231,7 @@ const Incomes = () => {
         handleCloseDialog();
       }
     } else {
-      const { error } = await supabase.from("incomes").insert({
+      const { error } = await (supabase as any).from("incomes").insert({
         user_id: user.id,
         ...payload,
       });
@@ -263,7 +265,7 @@ const Incomes = () => {
       return;
     }
 
-    const { error } = await supabase.from("incomes").delete().eq("id", deleteId);
+    const { error } = await (supabase as any).from("incomes").delete().eq("id", deleteId);
 
     if (error) {
       devLog.error("Error deleting income:", error);
