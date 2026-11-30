@@ -82,7 +82,7 @@ describe("offline write queue account isolation and replay", () => {
       from: () => ({
         insert: async () => ({ error: { message: "temporary failure", code: "503" } }),
         update: () => ({ eq: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }) }),
-        delete: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }),
+        delete: () => ({ eq: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }) }),
       }),
     };
 
@@ -111,8 +111,8 @@ describe("offline write queue account isolation and replay", () => {
     const client: SyncClient = {
       from: () => ({
         insert: async () => ({ error: { message: "duplicate key", code: "23505" } }),
-        update: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }),
-        delete: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }),
+        update: () => ({ eq: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }) }),
+        delete: () => ({ eq: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }) }),
       }),
     };
 
@@ -152,7 +152,7 @@ describe("offline write queue account isolation and replay", () => {
             }, select: async () => ({ error: null, data: [{ id: "vehicle-1" }] }) };
           } };
         },
-        delete: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }),
+        delete: () => ({ eq: () => ({ eq: () => ({ select: async () => ({ error: null, data: [] }) }) }) }),
       }),
     };
 
