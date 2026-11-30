@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { triggerAlertsRefresh } from "@/hooks/useAlerts";
@@ -63,6 +63,9 @@ interface Vehicle {
 
 const Maintenance = () => {
   const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const vehiclesRequestVersion = useRef(0);
+  const maintenanceRequestVersion = useRef(0);
   const { toast } = useToast();
   const { t } = useTranslation();
   const { addPendingChange } = usePendingSync();
@@ -98,44 +101,65 @@ const Maintenance = () => {
   const [completeUpdateVehicle, setCompleteUpdateVehicle] = useState(true);
 
   const fetchVehicles = useCallback(async () => {
-    if (!user) return;
+    if (!userId) { setVehicles([]); return; }
+    const requestId = ++vehiclesRequestVersion.current;
     const { data, error } = await supabase
       .from("vehicles")
       .select("id, model, plate_number, mileage, next_oil_change")
-      .eq("user_id", user.id);
-    if (!error) setVehicles(data || []);
-  }, [user]);
-
-  const fetchMaintenances = useCallback(async () => {
-    if (!user) {
-      setLoading(false);
+      .eq("user_id", userId);
+    if (requestId !== vehiclesRequestVersion.current) return;
+    if (error) {
+      setVehicles([]);
+      toast({ title: t("common.error"), description: error.message, variant: "destructive" });
       return;
     }
+    setVehicles(data || []);
+  }, [userId, toast, t]);
+
+  const fetchMaintenances = useCallback(async () => {
+    if (!userId) { setMaintenances([]); setLoading(false); return; }
+    const requestId = ++maintenanceRequestVersion.current;
     const { data, error } = await supabase
       .from("maintenance")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .order("date", { ascending: false });
+    if (requestId !== maintenanceRequestVersion.current) return;
     if (error) {
-      toast({
-        title: t("common.error"),
-        description: t("maintenance.loadError"),
-        variant: "destructive",
-      });
+      setMaintenances([]);
+      toast({ title: t("common.error"), description: t("maintenance.loadError"), variant: "destructive" });
     } else {
       setMaintenances(data || []);
     }
     setLoading(false);
-  }, [user, toast, t]);
+  }, [userId, toast, t]);
 
-  useEffect(() => {
-    if (user) {
-      void fetchVehicles();
-      void fetchMaintenances();
-    } else {
-      setLoading(false);
-    }
-  }, [user, fetchVehicles, fetchMaintenances]);
+  useLayoutEffect(() => {
+    vehiclesRequestVersion.current += 1;
+    maintenanceRequestVersion.current += 1;
+    setMaintenances([]);
+    setVehicles([]);
+    setDialogOpen(false);
+    setEditingMaintenance(null);
+    setDeleteId(null);
+    setErrors([]);
+    setCompleteTarget(null);
+    setCompleteCost("");
+    setCompleteLastOilKm("");
+    setFormData({
+      type: "", cost: "", date: format(new Date(), "yyyy-MM-dd"), status: "pending",
+      notes: "", vehicle_id: "", last_oil_change_km: "", oil_change_interval: "5000",
+    });
+    setAutoCreateExpense(true);
+    setUpdateVehicleOilChange(true);
+    setLoading(Boolean(userId));
+    if (userId) { void fetchVehicles(); void fetchMaintenances(); }
+    else setLoading(false);
+    return () => {
+      vehiclesRequestVersion.current += 1;
+      maintenanceRequestVersion.current += 1;
+    };
+  }, [userId, fetchVehicles, fetchMaintenances]);
 
   const isOilChangeType = (type: string) =>
     type.toLowerCase().includes("vidange") || type.toLowerCase().includes("oil");
@@ -169,7 +193,8 @@ const Maintenance = () => {
     const { error } = await supabase
       .from("vehicles")
       .update(updatePayload)
-      .eq("id", vehicleId);
+      .eq("id", vehicleId)
+      .eq("user_id", userId ?? "");
 
     if (!error) {
       triggerAlertsRefresh();
@@ -289,7 +314,8 @@ const Maintenance = () => {
           oil_change_interval: interval,
           next_oil_change_km: nextOilKm,
         })
-        .eq("id", editingMaintenance.id);
+        .eq("id", editingMaintenance.id)
+        .eq("user_id", userId ?? "");
 
       if (error) {
         toast({ title: t("common.error"), description: t("maintenance.updateError"), variant: "destructive" });
@@ -394,7 +420,8 @@ const Maintenance = () => {
         oil_change_interval: interval,
         next_oil_change_km: nextOilKm,
       })
-      .eq("id", completeTarget.id);
+      .eq("id", completeTarget.id)
+      .eq("user_id", userId ?? "");
 
     if (error) {
       toast({ title: t("common.error"), description: error.message, variant: "destructive" });
@@ -421,7 +448,7 @@ const Maintenance = () => {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await supabase.from("maintenance").delete().eq("id", deleteId);
+    const { error } = await supabase.from("maintenance").delete().eq("id", deleteId).eq("user_id", userId ?? "");
     if (error) {
       toast({ title: t("common.error"), description: t("maintenance.deleteError"), variant: "destructive" });
     } else {
