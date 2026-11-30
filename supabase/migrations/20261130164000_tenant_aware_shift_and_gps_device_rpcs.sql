@@ -327,3 +327,52 @@ USING (
       AND fm.user_id = (SELECT auth.uid())
   )
 );
+
+
+-- Drivers may read only documents attached to their own driver profile or
+-- their currently assigned vehicle. Managers inherit the tenant document policy.
+CREATE POLICY documents_driver_read_linked
+ON public.documents FOR SELECT TO authenticated
+USING (
+  private.is_current_driver_in_tenant(driver_id, company_id, fleet_id)
+  OR EXISTS (
+    SELECT 1 FROM public.vehicles AS v
+    WHERE v.id = documents.vehicle_id
+      AND private.is_current_driver_in_tenant(v.assigned_driver_id, v.company_id, v.fleet_id)
+  )
+);
+
+-- Storage authorization follows the corresponding RLS-protected document row.
+-- Uploads remain restricted to the uploader's uid-prefixed object path.
+DROP POLICY IF EXISTS "Users can view their documents" ON storage.objects;
+CREATE POLICY "Tenant members can view documents"
+ON storage.objects FOR SELECT TO authenticated
+USING (
+  bucket_id = 'documents'
+  AND (
+    (storage.foldername(name))[1] = (SELECT auth.uid())::text
+    OR EXISTS (
+      SELECT 1 FROM public.documents AS d
+      WHERE d.file_path = storage.objects.name
+    )
+  )
+);
+
+DROP POLICY IF EXISTS "Users can delete their documents" ON storage.objects;
+CREATE POLICY "Tenant members can delete documents"
+ON storage.objects FOR DELETE TO authenticated
+USING (
+  bucket_id = 'documents'
+  AND (
+    (storage.foldername(name))[1] = (SELECT auth.uid())::text
+    OR EXISTS (
+      SELECT 1 FROM public.documents AS d
+      WHERE d.file_path = storage.objects.name
+        AND (
+          private.is_platform_admin()
+          OR private.can_access_company(d.company_id)
+          OR private.can_access_fleet(d.fleet_id)
+        )
+    )
+  )
+);
