@@ -32,3 +32,29 @@
 - Scripts `test` et `typecheck` ajoutés.
 - CI GitHub ajoutée pour typecheck, lint, tests et build.
 - Les lots suivants restent à auditer et corriger ; aucune mise en production n'est autorisée sur la seule base d'une compilation.
+
+
+## Phase 2 — parcours métier et confidentialité des sessions (30/11/2026)
+
+### Corrections livrées dans la branche
+- [x] Cache de lecture : masquer synchroniquement les données d'un ancien compte pendant un changement de session.
+- [x] File hors ligne : ajouter le filtre `user_id` aux opérations UPDATE et DELETE, en plus de l'identifiant de ligne.
+- [x] Démonstration : sérialiser la rotation du mot de passe partagé avec un verrou SQL à bail expirant.
+- [x] Démonstration : vérifier les erreurs de chaque opération de réinitialisation et d'insertion des données d'exemple ; ne pas déclarer la remise à zéro réussie si une étape échoue.
+- [x] Démarrage de shift : transaction SQL unique pour créer le shift et actualiser le kilométrage ; véhicule strictement limité au propriétaire authentifié ; refus d'un kilométrage inférieur à l'odomètre.
+- [x] Clôture de shift : fonction SECURITY DEFINER avec vérification explicite du propriétaire et du rôle administrateur avant les écritures financières contrôlées.
+- [x] CinetPay : retirer l'en-tête Origin fourni par l'appelant de la liste de confiance des URL de retour ; autoriser uniquement des origines exactes configurées.
+- [x] Alertes : respecter un seuil documentaire explicitement égal à zéro jour ; isoler l'état des alertes par compte et afficher les erreurs de chargement.
+- [x] Tableau de bord : purger les états visibles au changement de compte et ignorer les réponses réseau obsolètes.
+- [x] Durcir le search_path des RPC SECURITY DEFINER ajoutées.
+
+### Validation
+- Les tests unitaires couvrent le cache multi-compte, la file hors ligne, les seuils d'alerte et la validation des URL de retour.
+- Le pipeline GitHub valide typecheck, lint, tests et build. Le dernier pipeline du commit `296f4536` est en cours au moment de la mise à jour.
+- Les migrations ne sont pas appliquées à une base Supabase : l'accès au projet configuré demeure refusé. Aucune modification distante ou de production n'a été exécutée.
+
+### Gates restant obligatoires
+- [ ] Exécuter les migrations sur une base Supabase de test vierge et sur une copie de mise à niveau.
+- [ ] Tests SQL d'autorisation (compte A / compte B / administrateur), concurrence et rollback pour `start_shift`, `close_shift`, paiement et compte démo.
+- [ ] Vérifier les schémas/contraintes réels de toutes les tables concernées avant déploiement.
+- [ ] Tests end-to-end des paiements et notifications avec comptes de test et identifiants dédiés.
