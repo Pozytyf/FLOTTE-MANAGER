@@ -69,7 +69,7 @@ const Documents = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const fetchAll = useCallback(async () => {
-    if (!user || !companyId) return;
+    if (!user || !companyId) { setDocuments([]); setVehicles([]); setDrivers([]); setLoading(false); return; }
     let docsQuery = (supabase as any).from("documents").select("*").eq("company_id", companyId).order("created_at", { ascending: false });
     let vehiclesQuery = (supabase as any).from("vehicles").select("id, model, plate_number, fleet_id").eq("company_id", companyId);
     let driversQuery = (supabase as any).from("drivers").select("id, first_name, last_name, fleet_id").eq("company_id", companyId);
