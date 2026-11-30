@@ -255,3 +255,60 @@ REVOKE ALL ON FUNCTION public.register_teltonika_device(uuid, text) FROM PUBLIC,
 GRANT EXECUTE ON FUNCTION public.register_teltonika_device(uuid, text) TO authenticated;
 REVOKE ALL ON FUNCTION public.unregister_teltonika_device(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.unregister_teltonika_device(uuid) TO authenticated;
+
+
+-- Preserve the existing, extensively validated GPS import algorithm while
+-- replacing its legacy owner-only gate and propagating the locked vehicle's
+-- tenant identifiers to the import and point rows.
+DO $$
+DECLARE
+  v_definition text;
+  v_original text;
+BEGIN
+  v_definition := pg_get_functiondef(
+    'public.import_vehicle_gps_history(uuid,jsonb,text,text,text,boolean)'::regprocedure
+  );
+  v_original := v_definition;
+  v_definition := replace(
+    v_definition,
+    'IF NOT FOUND OR (NOT v_is_service AND v_vehicle.user_id <> v_uid AND NOT public.has_role(v_uid, ''admin''::public.app_role)) THEN',
+    'IF NOT FOUND OR (NOT v_is_service AND NOT (private.is_platform_admin() OR private.can_access_company(v_vehicle.company_id) OR private.can_access_fleet(v_vehicle.fleet_id))) THEN'
+  );
+  v_definition := replace(
+    v_definition,
+    'SET search_path TO ''public'', ''pg_temp''',
+    'SET search_path TO ''pg_catalog'', ''public'', ''private'', ''pg_temp'''
+  );
+  v_definition := replace(
+    v_definition,
+    E'vehicle_id, user_id, file_name, source, started_at, ended_at, point_count,\n    distance_km, ignored_segments, mileage_added, content_hash',
+    E'vehicle_id, user_id, company_id, fleet_id, file_name, source, started_at, ended_at, point_count,\n    distance_km, ignored_segments, mileage_added, content_hash'
+  );
+  v_definition := replace(
+    v_definition,
+    E'p_vehicle_id, v_vehicle.user_id, trim(p_file_name), p_source, v_started_at, v_ended_at,',
+    E'p_vehicle_id, v_vehicle.user_id, v_vehicle.company_id, v_vehicle.fleet_id, trim(p_file_name), p_source, v_started_at, v_ended_at,'
+  );
+  v_definition := replace(
+    v_definition,
+    'INSERT INTO public.vehicle_gps_points (import_id, vehicle_id, user_id, recorded_at, latitude, longitude)',
+    'INSERT INTO public.vehicle_gps_points (import_id, vehicle_id, user_id, company_id, fleet_id, recorded_at, latitude, longitude)'
+  );
+  v_definition := replace(
+    v_definition,
+    'SELECT v_import_id, p_vehicle_id, v_vehicle.user_id,',
+    'SELECT v_import_id, p_vehicle_id, v_vehicle.user_id, v_vehicle.company_id, v_vehicle.fleet_id,'
+  );
+
+  IF v_definition = v_original
+     OR position('private.can_access_company(v_vehicle.company_id)' in v_definition) = 0
+     OR position('v_vehicle.company_id, v_vehicle.fleet_id' in v_definition) = 0 THEN
+    RAISE EXCEPTION 'Could not safely tenant-harden import_vehicle_gps_history; expected source fragments were not found';
+  END IF;
+
+  EXECUTE v_definition;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) TO authenticated;
