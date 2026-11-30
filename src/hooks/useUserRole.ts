@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { parseUserRole, type UserRole } from "@/lib/roleResolution";
+export type { UserRole } from "@/lib/roleResolution";
 
 interface UseUserRoleReturn {
   role: UserRole | null;
