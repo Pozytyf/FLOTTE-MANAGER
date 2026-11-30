@@ -54,3 +54,60 @@ $$;
 
 REVOKE ALL ON FUNCTION public.consume_demo_login_rate_limit(text, integer, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.consume_demo_login_rate_limit(text, integer, integer) TO service_role;
+
+
+-- Serialize shared demo-account password rotations and data resets.
+CREATE TABLE IF NOT EXISTS public.demo_login_lock (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  lock_token uuid NOT NULL,
+  lock_until timestamptz NOT NULL
+);
+ALTER TABLE public.demo_login_lock ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.demo_login_lock FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.demo_login_lock TO service_role;
+
+CREATE OR REPLACE FUNCTION public.acquire_demo_login_lock(
+  p_lock_token uuid,
+  p_lease_seconds integer DEFAULT 60
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_acquired boolean := false;
+BEGIN
+  IF p_lock_token IS NULL OR p_lease_seconds < 10 OR p_lease_seconds > 180 THEN
+    RAISE EXCEPTION 'invalid_demo_lock_arguments' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.demo_login_lock AS current_lock (singleton, lock_token, lock_until)
+  VALUES (true, p_lock_token, now() + make_interval(secs => p_lease_seconds))
+  ON CONFLICT (singleton) DO UPDATE SET
+    lock_token = EXCLUDED.lock_token,
+    lock_until = EXCLUDED.lock_until
+  WHERE current_lock.lock_until < now()
+  RETURNING true INTO v_acquired;
+
+  RETURN coalesce(v_acquired, false);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.release_demo_login_lock(p_lock_token uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF p_lock_token IS NULL THEN RETURN false; END IF;
+  DELETE FROM public.demo_login_lock WHERE singleton = true AND lock_token = p_lock_token;
+  RETURN FOUND;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.acquire_demo_login_lock(uuid, integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.release_demo_login_lock(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.acquire_demo_login_lock(uuid, integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.release_demo_login_lock(uuid) TO service_role;
