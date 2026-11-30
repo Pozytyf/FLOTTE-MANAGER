@@ -1,70 +1,122 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/plans.ts";
 
-// CinetPay notification (and client re-check). The status is always verified
-// directly with CinetPay's API, so the incoming payload is never trusted.
+const MAX_BODY_BYTES = 16_384;
+
+// CinetPay notifications are untrusted input. Payment status and amount are
+// always re-read from CinetPay before the database is changed.
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method === "GET") return new Response("OK");
   if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405);
+
+  const contentLength = Number(req.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    return json({ error: "requête trop volumineuse" }, 413);
+  }
+
   try {
     const apikey = Deno.env.get("CINETPAY_API_KEY");
     const siteId = Deno.env.get("CINETPAY_SITE_ID");
-    if (!apikey || !siteId) return json({ error: "Paiement non configuré" }, 503);
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!apikey || !siteId || !supabaseUrl || !serviceRoleKey) {
+      return json({ error: "Paiement non configuré" }, 503);
+    }
 
     let transactionId = "";
-    const ct = req.headers.get("content-type") ?? "";
-    if (ct.includes("application/json")) {
-      const b = await req.json();
-      transactionId = b.transaction_id ?? b.cpm_trans_id ?? "";
+    const contentType = req.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const body: unknown = await req.json();
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return json({ error: "notification invalide" }, 400);
+      }
+      const payload = body as Record<string, unknown>;
+      transactionId = String(payload.transaction_id ?? payload.cpm_trans_id ?? "");
+    } else if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      transactionId = String(form.get("cpm_trans_id") ?? "");
     } else {
-      const f = await req.formData();
-      transactionId = String(f.get("cpm_trans_id") ?? "");
+      return json({ error: "type de contenu non accepté" }, 415);
     }
-    if (!/^VTC\d+$/.test(transactionId)) return json({ error: "transaction invalide" }, 400);
 
-    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const { data: pay } = await admin.from("subscription_payments").select("*").eq("transaction_id", transactionId).maybeSingle();
-    if (!pay) return json({ error: "inconnue" }, 404);
-    if (pay.status === "paid") return json({ status: "paid" });
+    if (!/^VTC\d{10,32}$/.test(transactionId)) {
+      return json({ error: "transaction invalide" }, 400);
+    }
 
-    const res = await fetch("https://api-checkout.cinetpay.com/v2/payment/check", {
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: payment, error: paymentError } = await admin
+      .from("subscription_payments")
+      .select("id, amount, status")
+      .eq("transaction_id", transactionId)
+      .maybeSingle();
+
+    if (paymentError) {
+      console.error("Payment lookup failed:", paymentError.message);
+      return json({ error: "vérification du paiement impossible" }, 500);
+    }
+    if (!payment) return json({ error: "transaction inconnue" }, 404);
+    if (payment.status === "paid") return json({ status: "paid" });
+
+    const response = await fetch("https://api-checkout.cinetpay.com/v2/payment/check", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        apikey,
-        site_id: siteId,
-        transaction_id: transactionId,
-      }),
+      body: JSON.stringify({ apikey, site_id: siteId, transaction_id: transactionId }),
+      signal: AbortSignal.timeout(10_000),
     });
-    const check = await res.json();
-    const status = check.data?.status;
-    const paidAmount = Number(check.data?.amount);
-
-    if (status === "ACCEPTED" && paidAmount >= pay.amount) {
-      const { data: updated } = await admin.from("subscription_payments")
-        .update({ status: "paid", provider_payload: check.data, updated_at: new Date().toISOString() })
-        .eq("id", pay.id).eq("status", "pending").select().maybeSingle();
-      if (updated) {
-        const { data: sub } = await admin.from("subscriptions").select("*").eq("user_id", pay.user_id).maybeSingle();
-        const now = new Date();
-        const base = sub && sub.plan === pay.plan && sub.current_period_end && new Date(sub.current_period_end) > now
-          ? new Date(sub.current_period_end) : now;
-        base.setMonth(base.getMonth() + pay.months);
-        await admin.from("subscriptions").upsert({
-          user_id: pay.user_id, plan: pay.plan, status: "active",
-          current_period_end: base.toISOString(), updated_at: now.toISOString(),
-        }, { onConflict: "user_id" });
-      }
-      return json({ status: "paid" });
+    if (!response.ok) {
+      console.error("CinetPay status check failed:", response.status);
+      return json({ error: "vérification CinetPay indisponible" }, 502);
     }
-    if (status === "REFUSED" || status === "CANCELED") {
-      await admin.from("subscription_payments").update({ status: "failed", provider_payload: check.data }).eq("id", pay.id).eq("status", "pending");
+
+    const check: unknown = await response.json();
+    if (!check || typeof check !== "object" || Array.isArray(check)) {
+      return json({ error: "réponse CinetPay invalide" }, 502);
+    }
+    const provider = check as {
+      data?: { status?: unknown; amount?: unknown };
+    };
+    const status = provider.data?.status;
+    const paidAmount = Number(provider.data?.amount);
+
+    // A payment must match the expected amount exactly; overpayments are not
+    // silently converted into a successful subscription.
+    if (status === "ACCEPTED" && Number.isFinite(paidAmount) && paidAmount === Number(payment.amount)) {
+      const { data: result, error } = await admin.rpc("process_cinetpay_payment", {
+        p_transaction_id: transactionId,
+        p_provider_payload: provider.data,
+      });
+      if (error) {
+        // Return a retryable error. The SQL function commits payment and
+        // subscription activation atomically, so a retry cannot double-extend.
+        console.error("Atomic payment processing failed:", error.message);
+        return json({ error: "activation de l'abonnement impossible" }, 500);
+      }
+      return json(result ?? { status: "paid" });
+    }
+
+    if (status === "REFUSED" || status === "CANCELED" || status === "CANCELLED") {
+      const { error } = await admin
+        .from("subscription_payments")
+        .update({ status: "failed", provider_payload: provider.data, updated_at: new Date().toISOString() })
+        .eq("id", payment.id)
+        .eq("status", "pending");
+      if (error) {
+        console.error("Payment failure update failed:", error.message);
+        return json({ error: "mise à jour du paiement impossible" }, 500);
+      }
       return json({ status: "failed" });
     }
+
+    if (status === "ACCEPTED") {
+      console.error("CinetPay amount mismatch:", { transactionId, expected: payment.amount, received: paidAmount });
+      return json({ error: "montant du paiement incorrect" }, 409);
+    }
     return json({ status: "pending" });
-  } catch (e) {
-    console.error(e);
+  } catch (error) {
+    console.error("CinetPay webhook error:", error instanceof Error ? error.message : "unknown");
     return json({ error: "Erreur serveur" }, 500);
   }
 });
