@@ -89,7 +89,7 @@ GRANT EXECUTE ON FUNCTION public.start_shift(uuid, integer, text) TO authenticat
 -- These GPS RPCs may be provisioned by an optional integration migration on
 -- existing installations. Guard each signature so a clean database can still
 -- replay the canonical Supabase migration chain.
-DO $
+DO $$
 BEGIN
   IF to_regprocedure('public.import_vehicle_gps_history(uuid,jsonb,text,text,text,boolean)') IS NOT NULL THEN
     REVOKE ALL ON FUNCTION public.import_vehicle_gps_history(uuid, jsonb, text, text, text, boolean) FROM PUBLIC, anon;
@@ -104,4 +104,4 @@ BEGIN
     GRANT EXECUTE ON FUNCTION public.unregister_teltonika_device(uuid) TO authenticated;
   END IF;
 END;
-$;
+$$;
