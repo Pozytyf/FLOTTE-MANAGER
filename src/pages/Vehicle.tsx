@@ -53,6 +53,7 @@ interface Driver {
   id: string;
   first_name: string;
   last_name: string;
+  fleet_id?: string | null;
 }
 
 const Vehicle = () => {
@@ -84,7 +85,7 @@ const Vehicle = () => {
 
   const fetchDrivers = useCallback(async () => {
     if (!user || !companyId) return;
-    let query = (supabase as any).from("drivers").select("id, first_name, last_name").eq("company_id", companyId).order("first_name", { ascending: true });
+    let query = (supabase as any).from("drivers").select("id, first_name, last_name, fleet_id").eq("company_id", companyId).order("first_name", { ascending: true });
     if (fleetId) query = query.eq("fleet_id", fleetId);
     const { data } = await query;
     if (data) setDrivers(data);
@@ -140,7 +141,7 @@ const Vehicle = () => {
     }
     if (nextDriverId) {
       await (supabase as any).from("drivers")
-        .update({ assigned_vehicle_id: vehicleId })
+        .update({ assigned_vehicle_id: vehicleId, company_id: companyId, fleet_id: fleetId ?? drivers.find((driver) => driver.id === nextDriverId)?.fleet_id ?? null })
         .eq("id", nextDriverId);
     }
   };
@@ -160,7 +161,7 @@ const Vehicle = () => {
     const vehicleData = {
       user_id: user.id,
       company_id: companyId,
-      fleet_id: fleetId,
+      fleet_id: fleetId ?? drivers.find((driver) => driver.id === nextDriverId)?.fleet_id ?? editingVehicle?.fleet_id ?? null,
       model: formData.model.trim(),
       plate_number: formData.plate_number.trim(),
       mileage: parseInt(formData.mileage, 10),
