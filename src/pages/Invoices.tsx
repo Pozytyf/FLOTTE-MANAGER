@@ -80,8 +80,7 @@ const Invoices = () => {
       return;
     }
     const requestId = ++requestVersion.current;
-    const { data, error } = await supabase
-      .from("invoices")
+    const { data, error } = await (supabase as any).from("invoices")
       .select("*")
       .eq("company_id", companyId)
       .order("created_at", { ascending: false });
