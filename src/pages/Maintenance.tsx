@@ -196,7 +196,7 @@ const Maintenance = () => {
       .from("vehicles")
       .update(updatePayload)
       .eq("id", vehicleId)
-      .eq("user_id", userId ?? "");
+      .eq("company_id", companyId);
 
     if (!error) {
       triggerAlertsRefresh();
@@ -219,7 +219,9 @@ const Maintenance = () => {
 
     if (!navigator.onLine) {
       addPendingChange("expenses", "insert", {
-        user_id: user.id,\n      company_id: companyId,\n      fleet_id: fleetId,
+        user_id: user.id,
+      company_id: companyId,
+      fleet_id: fleetId,
         amount: params.cost,
         category: "maintenance",
         date: params.date,
@@ -317,7 +319,7 @@ const Maintenance = () => {
           next_oil_change_km: nextOilKm,
         })
         .eq("id", editingMaintenance.id)
-        .eq("user_id", userId ?? "");
+        .eq("company_id", companyId);
 
       if (error) {
         toast({ title: t("common.error"), description: t("maintenance.updateError"), variant: "destructive" });
@@ -423,7 +425,7 @@ const Maintenance = () => {
         next_oil_change_km: nextOilKm,
       })
       .eq("id", completeTarget.id)
-      .eq("user_id", userId ?? "");
+      .eq("company_id", companyId);
 
     if (error) {
       toast({ title: t("common.error"), description: error.message, variant: "destructive" });
@@ -450,7 +452,7 @@ const Maintenance = () => {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await (supabase as any).from("maintenance").delete().eq("id", deleteId).eq("user_id", userId ?? "");
+    const { error } = await (supabase as any).from("maintenance").delete().eq("id", deleteId).eq("company_id", companyId);
     if (error) {
       toast({ title: t("common.error"), description: t("maintenance.deleteError"), variant: "destructive" });
     } else {
