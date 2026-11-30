@@ -12,8 +12,8 @@ Périmètre : audit statique du code et des migrations présents sur la branche.
 |---|---:|---|---|
 | RLS et permissions multi-comptes | **4,0/10** | Risque élevé / modèle à clarifier | Isolation par propriétaire présente, mais rôle `admin` global et absence de modèle d'organisation/tenant |
 | Paiements, abonnements, factures et finances | **6,0/10** | Base technique correcte, intégration non prouvée | Vérification CinetPay et RPC atomique, mais dérive possible entre migrations Drizzle/Supabase et contrôles de factures côté client |
-| GPS, notifications, offline et performances | **5,5/10** | Mixte | Ingestion GPS et file offline structurées ; reprise des notifications défaillante et absence de tests de charge |
-| **Moyenne indicative** | **5,2/10** | **Non validé pour production** | Les validations réelles en base et avec les fournisseurs sont bloquantes |
+| GPS, notifications, offline et performances | **6,0/10** | Améliorations appliquées, SQL non validé | Ingestion GPS et file offline structurées ; reprise des notifications défaillante et absence de tests de charge |
+| **Moyenne indicative** | **5,3/10** | **Non validé pour production** | Les validations réelles en base et avec les fournisseurs sont bloquantes |
 
 ## 1. RLS et permissions multi-comptes — 4,0/10
 
@@ -86,6 +86,14 @@ Conserver les vérifications CinetPay et les RPC atomiques existantes. Avant tou
 5. **Index GPS à optimiser.** Les lectures de points filtrent par `vehicle_id` et `import_id`, puis trient par `recorded_at`. L'index composite correspondant n'est pas visible dans les migrations consultées.
 6. **Absence de tests de charge.** Les plafonds de 2 000 points affichés et de 10 000 points importés ne remplacent pas un test sur plusieurs centaines de véhicules, les requêtes simultanées, la croissance de l'historique et la taille du stockage.
 7. **Observabilité insuffisante.** Il faut suivre l'âge du dernier point GPS, les retards d'ingestion, le taux d'échec des notifications, le nombre de retries et la profondeur de la file offline.
+
+### Corrections appliquées sur la branche après cet audit
+- Ajout de `drizzle/migrations/0009_retryable_notification_delivery.sql` : états `pending/sent/failed`, compteur de tentatives et fonction SQL de claim atomique avec bail expirant. Les lignes en échec peuvent être reprises ; les workers concurrents ne doivent pas réclamer une livraison encore active.
+- `send-notifications/index.ts` utilise désormais cette fonction de claim, enregistre le succès après l'envoi, journalise les erreurs de persistance et applique un timeout de 15 secondes aux fournisseurs email et WhatsApp.
+- Le traitement quotidien abandonne le compte si une des cinq lectures de données échoue, au lieu de fabriquer des alertes à partir d'un instantané incomplet.
+- `usePushNotifications` associe maintenant le cooldown au compte connecté, évitant qu'un compte bloque les alertes du suivant dans le même navigateur.
+
+**Limite importante :** la migration 0009 appartient à la chaîne Drizzle qui crée déjà `notification_log`. Elle n'a pas été exécutée sur une base réelle. Le déploiement de la nouvelle fonction Edge doit attendre la confirmation que cette migration est bien appliquée dans l'environnement cible.
 
 ### Décision
 Priorité immédiate à la reprise fiable des notifications (claim atomique avec statut/lease/attempts), au contrôle strict des erreurs du traitement quotidien et à l'isolation des cooldowns navigateur par utilisateur. Pour GPS, ajouter l'index composite après mesure et tester l'import continu avec doublons, retards et lots hors ordre.
