@@ -69,3 +69,14 @@
 - [ ] Revue RLS complète avec deux comptes réels et tests négatifs d'accès croisé.
 
 **Blocage externe identifié :** le projet configuré dans `supabase/config.toml` (`ebvvlyjbvkuqqztqqyty`) renvoie un refus d'autorisation via la connexion Supabase disponible. Aucune migration ni Edge Function n'a été déployée sur un environnement distant.
+
+
+## Remédiation CTO — phase 2 (30/11/2026)
+- [x] Protéger le cache de lecture et les alertes contre l'affichage de données du compte précédent.
+- [x] Filtrer les synchronisations hors ligne UPDATE/DELETE par propriétaire.
+- [x] Sérialiser les connexions au compte démo et vérifier les erreurs de réinitialisation.
+- [x] Rendre le démarrage de shift atomique avec mise à jour du kilométrage.
+- [x] Durcir les URL de retour CinetPay contre les origines arbitraires.
+- [x] Corriger le seuil d'alerte documentaire à zéro jour et afficher les échecs de chargement.
+- [ ] Appliquer et tester les migrations SQL sur Supabase de développement.
+- [ ] Vérifier l'isolation réelle entre comptes, les droits admin et les flux d'intégration.
