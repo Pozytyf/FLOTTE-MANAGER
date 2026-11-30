@@ -215,8 +215,7 @@ const Incomes = () => {
     }
 
     if (editingIncome) {
-      const { error } = await supabase
-        .from("incomes")
+      const { error } = await (supabase as any).from("incomes")
         .update(payload)
         .eq("id", editingIncome.id);
 
