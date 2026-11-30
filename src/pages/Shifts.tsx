@@ -327,7 +327,7 @@ const Shifts = () => {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await (supabase as any).from("shifts").delete().eq("id", deleteId).eq("user_id", userId ?? "");
+    const { error } = await (supabase as any).from("shifts").delete().eq("id", deleteId).eq("company_id", companyId);
     if (!error) setShifts((prev) => prev.filter((s) => s.id !== deleteId));
     setDeleteId(null);
   };
