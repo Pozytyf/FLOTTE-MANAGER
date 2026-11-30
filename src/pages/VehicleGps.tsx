@@ -105,6 +105,7 @@ const VehicleGps = () => {
   const { vehicleId } = useParams<{ vehicleId: string }>();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const { companyId, fleetId } = useTenant();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -145,7 +146,7 @@ const VehicleGps = () => {
   }, [vehicleId, companyId, fleetId, navigate, t, toast]);
 
   const fetchImports = useCallback(async () => {
-    if (!vehicleId) return;
+    if (!vehicleId || !companyId) return;
     let query = (supabase as any).from("vehicle_gps_imports").select("id, file_name, source, started_at, ended_at, point_count, distance_km, ignored_segments, mileage_added, created_at").eq("vehicle_id", vehicleId).eq("company_id", companyId).order("created_at", { ascending: false }).limit(100);
     if (fleetId) query = query.eq("fleet_id", fleetId);
     const { data, error } = await query;
@@ -171,7 +172,7 @@ const VehicleGps = () => {
       return;
     }
     setDevice(data);
-  }, [vehicleId, t, toast]);
+  }, [vehicleId, companyId, fleetId, t, toast]);
 
   const fetchMaintenances = useCallback(async () => {
     if (!vehicleId) return;
@@ -182,7 +183,7 @@ const VehicleGps = () => {
   }, [vehicleId, companyId, fleetId]);
 
   useEffect(() => {
-    if (!selectedImportId || !vehicleId) {
+    if (!selectedImportId || !vehicleId || !companyId) {
       setSavedPoints([]);
       return;
     }
