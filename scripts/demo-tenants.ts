@@ -63,27 +63,31 @@ async function readiness() {
   await checked("tenant shifts schema", db.from("shifts").select("id,company_id,fleet_id").limit(1));
 }
 
-async function listTaggedUsers() {
-  const tagged: Array<{ id: string; email?: string }> = [];
+async function listAuthUsers() {
+  const users: Array<{ id: string; email?: string; app_metadata?: Record<string, unknown> }> = [];
   for (let page = 1; ; page++) {
     const result = await db.auth.admin.listUsers({ page, perPage: 500 });
     if (result.error) throw result.error;
-    for (const user of result.data.users) {
-      if (user.app_metadata?.demo_seed === SEED) tagged.push({ id: user.id, email: user.email });
-    }
+    users.push(...result.data.users);
     if (result.data.users.length < 500) break;
   }
-  return tagged;
+  return users;
+}
+
+async function listTaggedUsers() {
+  return (await listAuthUsers()).filter((user) => user.app_metadata?.demo_seed === SEED);
 }
 
 async function ensureUser(spec: DemoUser) {
-  const users = await listTaggedUsers();
-  const existing = users.find((u) => u.email?.toLowerCase() === spec.email.toLowerCase());
+  const existing = (await listAuthUsers()).find((u) => u.email?.toLowerCase() === spec.email.toLowerCase());
   const password = crypto.randomUUID() + crypto.randomUUID();
+  if (existing && existing.app_metadata?.demo_seed !== SEED) {
+    throw new Error("L'adresse " + spec.email + " existe déjà mais n'est pas marquée comme compte de démonstration. Aucun compte existant n'a été modifié.");
+  }
   if (existing) {
     const result = await db.auth.admin.updateUserById(existing.id, {
       password,
-      app_metadata: { demo_seed: SEED, demo_role: spec.role },
+      app_metadata: { ...(existing.app_metadata ?? {}), demo_seed: SEED, demo_role: spec.role },
       email_confirm: true,
     });
     if (result.error) throw result.error;
