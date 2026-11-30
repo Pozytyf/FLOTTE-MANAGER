@@ -186,7 +186,7 @@ const Dashboard = () => {
     setDetailData(null);
     setDetailDialogOpen(false);
     setDashboardError(null);
-    setLoading(!!user);
+    setLoading(!!user?.id);
     setWidgetLayout(loadDashboardLayout("admin", user?.id));
   }, [user?.id]);
 
