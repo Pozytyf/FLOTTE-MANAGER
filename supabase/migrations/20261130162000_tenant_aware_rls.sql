@@ -198,7 +198,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $$
   SELECT _driver_id IS NOT NULL
     AND private.has_app_role('driver'::public.app_role)
     AND EXISTS (
@@ -209,7 +209,7 @@ AS $
         AND d.company_id = _company_id
         AND d.fleet_id IS NOT DISTINCT FROM _fleet_id
     );
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION private.is_current_driver_shift_in_tenant(
   _shift_id uuid,
@@ -221,7 +221,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $$
   SELECT _shift_id IS NOT NULL
     AND private.has_app_role('driver'::public.app_role)
     AND EXISTS (
@@ -235,7 +235,7 @@ AS $
         AND d.company_id = _company_id
         AND d.fleet_id IS NOT DISTINCT FROM _fleet_id
     );
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION private.is_self_user(_user_id uuid)
 RETURNS boolean
