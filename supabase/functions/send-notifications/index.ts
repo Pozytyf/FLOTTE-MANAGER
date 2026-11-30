@@ -274,6 +274,15 @@ async function handleDaily(admin: SupabaseClient) {
       admin.from("incomes").select("date").eq("user_id", p.user_id).gte("date", since),
       admin.from("maintenance").select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km").eq("user_id", p.user_id),
     ]);
+    const queryErrors = [vehicles.error, documents.error, recurring.error, incomes.error, maintenances.error]
+      .filter((error): error is NonNullable<typeof error> => error !== null);
+    if (queryErrors.length > 0) {
+      console.error("Daily notification data lookup failed; skipping incomplete account snapshot", {
+        userId: p.user_id,
+        errors: queryErrors.map((error) => error.message),
+      });
+      continue;
+    }
     const list = buildDailyNotifications({
       prefs: p,
       today,
