@@ -10,6 +10,11 @@ describe("demo endpoint rate-limit key", () => {
     expect(getClientAddress(headers)).toBe("203.0.113.10");
   });
 
+  it("ignores an untrusted x-real-ip header when no edge IP is supplied", () => {
+    const headers = new Headers({ "x-real-ip": "198.51.100.7" });
+    expect(getClientAddress(headers)).toBe("unknown");
+  });
+
   it("uses the last forwarded hop", () => {
     const headers = new Headers({ "x-forwarded-for": "198.51.100.7, 203.0.113.10" });
     expect(getClientAddress(headers)).toBe("203.0.113.10");
