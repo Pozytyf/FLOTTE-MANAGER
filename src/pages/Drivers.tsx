@@ -78,11 +78,11 @@ const Drivers = () => {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user || !companyId) return;
       const { data, error } = await supabase
         .from("vehicles")
         .select("id, model, plate_number")
-        .eq("user_id", user.id);
+        .eq("company_id", companyId);
       if (error) throw error;
       setVehicles(data || []);
     } catch (error) {
@@ -162,7 +162,9 @@ const Drivers = () => {
               assigned_vehicle_id: assignedVehicleId,
               email: formData.email || null,
               license_expiry: formData.license_expiry || null,
-              user_id: user.id,\n              company_id: companyId,\n              fleet_id: fleetId,
+              user_id: user.id,
+              company_id: companyId,
+              fleet_id: fleetId,
             },
           ])
           .select("id")
