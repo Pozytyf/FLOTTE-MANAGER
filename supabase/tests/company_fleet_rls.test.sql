@@ -13,12 +13,23 @@ VALUES
   ('10000000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'platform-admin@test.invalid', '', now()),
   ('10000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'driver-a1@test.invalid', '', now());
 
-INSERT INTO public.user_roles (user_id, role) VALUES
-  ('10000000-0000-4000-8000-000000000001', 'manager'),
-  ('10000000-0000-4000-8000-000000000002', 'manager'),
-  ('10000000-0000-4000-8000-000000000003', 'fleet_manager'),
-  ('10000000-0000-4000-8000-000000000004', 'admin'),
-  ('10000000-0000-4000-8000-000000000005', 'driver');
+-- The auth.users trigger creates the default driver role. Promote the
+-- synthetic fixtures to their intended single role before tenant membership.
+UPDATE public.user_roles
+SET role = CASE user_id
+  WHEN '10000000-0000-4000-8000-000000000001' THEN 'manager'::public.app_role
+  WHEN '10000000-0000-4000-8000-000000000002' THEN 'manager'::public.app_role
+  WHEN '10000000-0000-4000-8000-000000000003' THEN 'fleet_manager'::public.app_role
+  WHEN '10000000-0000-4000-8000-000000000004' THEN 'admin'::public.app_role
+  ELSE 'driver'::public.app_role
+END
+WHERE user_id IN (
+  '10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000002',
+  '10000000-0000-4000-8000-000000000003',
+  '10000000-0000-4000-8000-000000000004',
+  '10000000-0000-4000-8000-000000000005'
+);
 
 INSERT INTO public.companies (id, name) VALUES
   ('20000000-0000-4000-8000-000000000001', 'Company A'),
