@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(56);
+SELECT plan(57);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -184,6 +184,30 @@ SELECT is(has_function_privilege('anon', 'public.unregister_teltonika_device(uui
   'anonymous users cannot unregister GPS devices');
 SELECT is(has_function_privilege('authenticated', 'public.plan_vehicle_limit(text)', 'EXECUTE'), false,
   'vehicle plan limit helper is not exposed as an authenticated RPC');
+
+-- The service-role API has no auth.uid(); the SECURITY DEFINER trigger must
+-- still read the persisted owner's plan instead of treating every owner as free.
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '', true);
+SELECT set_config('request.jwt.claim.role', 'service_role', true);
+INSERT INTO public.subscriptions (user_id, company_id, plan, status, current_period_end)
+VALUES (
+  '10000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000001',
+  'flotte', 'active', now() + interval '1 year'
+)
+ON CONFLICT (user_id) DO UPDATE
+SET company_id = EXCLUDED.company_id, plan = EXCLUDED.plan,
+    status = EXCLUDED.status, current_period_end = EXCLUDED.current_period_end;
+SELECT lives_ok(
+  $INSERT INTO public.vehicles (user_id, company_id, fleet_id, model, plate_number)
+    VALUES
+      ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'Service seed 1', 'SERVICE-SEED-1'),
+      ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'Service seed 2', 'SERVICE-SEED-2')$,
+  'service-role provisioning honors the owner fleet plan when auth.uid() is null'
+);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 
 
 -- Exercise transactional shift workflows as a company manager and a linked
