@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(57);
+SELECT plan(60);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -329,6 +329,28 @@ SELECT throws_ok(
   'driver cannot start a shift with another company vehicle'
 );
 
+
+SELECT is(
+  (SELECT count(*)::int FROM pg_policies
+   WHERE schemaname = 'public' AND tablename = 'companies'
+     AND cmd = 'SELECT' AND 'authenticated'::name = ANY(roles)),
+  1,
+  'companies have one consolidated authenticated SELECT policy'
+);
+SELECT is(
+  (SELECT count(*)::int FROM pg_policies
+   WHERE schemaname = 'public' AND tablename = 'company_memberships'
+     AND cmd = 'SELECT' AND 'authenticated'::name = ANY(roles)),
+  1,
+  'company memberships have one consolidated authenticated SELECT policy'
+);
+SELECT is(
+  (SELECT count(*)::int FROM pg_policies
+   WHERE schemaname = 'public' AND tablename = 'documents'
+     AND cmd = 'SELECT' AND 'authenticated'::name = ANY(roles)),
+  1,
+  'documents have one consolidated authenticated SELECT policy'
+);
 
 SELECT * FROM finish();
 ROLLBACK;
