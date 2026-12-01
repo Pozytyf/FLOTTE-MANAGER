@@ -179,6 +179,7 @@ async function seedCompany(companyKey: "A" | "B", ids: Record<string, string>, c
     phone: suffix === "A" ? "+2250100000001" : "+2250100000002",
     license_number: "DEMO-PERMIS-" + suffix, license_expiry: "2030-12-31",
   }, { onConflict: "auth_user_id" }).select("id").single());
+  if (!driver) throw new Error("Le chauffeur de démonstration n'a pas été retourné après création.");
   const vehicle = await checked("create demo vehicle", db.from("vehicles").insert({
     user_id: managerId, company_id: companyId, fleet_id: primaryFleetId,
     model: suffix === "A" ? "Toyota Corolla Démo" : "Hyundai Accent Démo",
