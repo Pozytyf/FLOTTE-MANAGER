@@ -172,6 +172,13 @@ async function seedCompany(companyKey: "A" | "B", ids: Record<string, string>, c
     company_id: companyId, fleet_id: primaryFleetId, user_id: fleetManagerId,
   }, { onConflict: "fleet_id,user_id" }));
 
+  // Give the demo manager a fleet plan so the vehicle-limit trigger permits
+  // multiple vehicles even when the seed runs through the service-role API.
+  await checked("demo company fleet subscription", db.from("subscriptions").upsert({
+    user_id: managerId, company_id: companyId, plan: "flotte", status: "active",
+    current_period_end: "2035-12-31T23:59:59.000Z",
+  }, { onConflict: "user_id" }));
+
   const driver = await checked("upsert linked demo driver", db.from("drivers").upsert({
     user_id: managerId, auth_user_id: driverUserId, company_id: companyId, fleet_id: primaryFleetId,
     first_name: suffix === "A" ? "Koffi" : "Awa", last_name: "Chauffeur Démo",
@@ -228,6 +235,10 @@ async function provision() {
     await checked("assign role " + spec.key, db.from("user_roles").upsert({
       user_id: user.id, role: spec.role,
     }, { onConflict: "user_id,role" }));
+    if (spec.role !== "driver") {
+      await checked("remove default driver role " + spec.key, db.from("user_roles")
+        .delete().eq("user_id", user.id).eq("role", "driver"));
+    }
   }
 
   const companyA = await ensureCompany("A", ids.manager_a);
