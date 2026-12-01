@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(45);
+SELECT plan(56);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -161,6 +161,29 @@ SELECT is(has_function_privilege('authenticated', 'public.handle_new_user()', 'E
   'profile trigger is not exposed as an authenticated RPC');
 SELECT is(has_function_privilege('authenticated', 'public.handle_new_user_role()', 'EXECUTE'), false,
   'role bootstrap trigger is not exposed as an authenticated RPC');
+
+SELECT is(has_function_privilege('anon', 'public.effective_plan(uuid)', 'EXECUTE'), false,
+  'anonymous users cannot call the effective plan helper');
+SELECT is(has_function_privilege('anon', 'public.plan_vehicle_limit(text)', 'EXECUTE'), false,
+  'anonymous users cannot call the vehicle plan limit helper');
+SELECT is(has_function_privilege('anon', 'public.enforce_vehicle_limit()', 'EXECUTE'), false,
+  'anonymous users cannot call the vehicle limit trigger');
+SELECT is(has_function_privilege('anon', 'public.handle_new_user()', 'EXECUTE'), false,
+  'anonymous users cannot call the profile trigger');
+SELECT is(has_function_privilege('anon', 'public.handle_new_user_role()', 'EXECUTE'), false,
+  'anonymous users cannot call the role bootstrap trigger');
+SELECT is(has_function_privilege('anon', 'public.start_shift(uuid,integer,text)', 'EXECUTE'), false,
+  'anonymous users cannot start shifts');
+SELECT is(has_function_privilege('anon', 'public.close_shift(uuid,integer,numeric,numeric,text,date)', 'EXECUTE'), false,
+  'anonymous users cannot close shifts');
+SELECT is(has_function_privilege('anon', 'public.import_vehicle_gps_history(uuid,jsonb,text,text,text,boolean)', 'EXECUTE'), false,
+  'anonymous users cannot import GPS history');
+SELECT is(has_function_privilege('anon', 'public.register_teltonika_device(uuid,text)', 'EXECUTE'), false,
+  'anonymous users cannot register GPS devices');
+SELECT is(has_function_privilege('anon', 'public.unregister_teltonika_device(uuid)', 'EXECUTE'), false,
+  'anonymous users cannot unregister GPS devices');
+SELECT is(has_function_privilege('authenticated', 'public.plan_vehicle_limit(text)', 'EXECUTE'), false,
+  'vehicle plan limit helper is not exposed as an authenticated RPC');
 
 
 -- Exercise transactional shift workflows as a company manager and a linked
