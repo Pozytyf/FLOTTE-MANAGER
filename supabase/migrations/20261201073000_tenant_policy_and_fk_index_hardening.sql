@@ -100,3 +100,14 @@ CREATE POLICY documents_tenant_select
         )
     )
   );
+
+-- Legacy trigger helpers also run with a fixed, safe search path. All objects
+-- outside pg_catalog are schema-qualified in their function bodies.
+ALTER FUNCTION public.call_notification_function(jsonb)
+  SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION public.handle_new_user()
+  SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION public.handle_new_user_role()
+  SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION public.incomes_notify_after_insert()
+  SET search_path = pg_catalog, public, pg_temp;
