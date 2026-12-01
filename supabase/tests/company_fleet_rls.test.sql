@@ -126,11 +126,13 @@ SELECT is((SELECT count(*)::int FROM public.companies), 2, 'admin sees every com
 SELECT is((SELECT count(*)::int FROM public.vehicles), 3, 'admin sees every vehicle');
 SELECT is((SELECT count(*)::int FROM public.invoices), 2, 'admin sees billing records for all companies');
 
-SELECT throws_ok(
-  $$INSERT INTO public.user_roles (user_id, role)
-    VALUES ('10000000-0000-4000-8000-000000000001', 'driver')$$,
-  '23505',
-  'duplicate key value violates unique constraint "user_roles_single_role_per_user"'
+INSERT INTO public.user_roles (user_id, role)
+VALUES ('10000000-0000-4000-8000-000000000004', 'driver');
+SELECT is(
+  (SELECT count(*)::int FROM public.user_roles
+   WHERE user_id = '10000000-0000-4000-8000-000000000004'),
+  2,
+  'platform admin may retain an additional driver capability'
 );
 
 -- Authenticated users cannot promote themselves or assign their own roles.
