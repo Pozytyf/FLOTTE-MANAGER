@@ -32,7 +32,7 @@ Chaque société possède deux flottes. Le gestionnaire de société voit le pé
 export SUPABASE_URL="https://<project-ref>.supabase.co"
 export SUPABASE_SERVICE_ROLE_KEY="<secret stocké localement>"
 export DEMO_TARGET_ENV="staging" # ou production, après validation
-deno run --allow-env scripts/demo-tenants.ts
+deno run --allow-env --allow-net scripts/demo-tenants.ts
 ```
 
 Le mode par défaut ne fait qu'un contrôle de disponibilité du schéma. Il vérifie notamment les tables sociétés, flottes, memberships et les colonnes tenant des véhicules, chauffeurs et shifts.
@@ -40,7 +40,7 @@ Le mode par défaut ne fait qu'un contrôle de disponibilité du schéma. Il vé
 Après application et validation des migrations multi-sociétés sur l'environnement cible :
 
 ```sh
-deno run --allow-env scripts/demo-tenants.ts --apply
+deno run --allow-env --allow-net scripts/demo-tenants.ts --apply
 ```
 
 Pour autoriser explicitement une exécution sur production, ajouter `DEMO_ALLOW_PRODUCTION=true` dans l'environnement sécurisé. Cette protection ne remplace pas la vérification préalable des migrations ni la validation du jeu de données.
@@ -48,7 +48,7 @@ Pour autoriser explicitement une exécution sur production, ajouter `DEMO_ALLOW_
 Pour supprimer les comptes et données de démonstration :
 
 ```sh
-deno run --allow-env scripts/demo-tenants.ts --cleanup
+deno run --allow-env --allow-net scripts/demo-tenants.ts --cleanup
 ```
 
 Le script ne doit pas être exécuté avant que les migrations de la branche soient appliquées à l'environnement cible et que l'accès Auth Admin soit disponible. Il ne contient aucune clé ni aucun mot de passe.
