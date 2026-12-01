@@ -145,6 +145,7 @@ async function ensureCompany(companyKey: "A" | "B", managerId: string) {
     return existingId;
   }
   const row = await checked("create demo company", db.from("companies").insert(values).select("id").single());
+  if (!row) throw new Error("La société de démonstration n'a pas été retournée après création.");
   return row.id as string;
 }
 
@@ -152,6 +153,7 @@ async function ensureFleet(companyId: string, name: string, code: string) {
   const row = await checked("upsert demo fleet", db.from("fleets").upsert({
     company_id: companyId, name, code, description: "Flotte fictive réservée aux scénarios de démonstration", status: "active",
   }, { onConflict: "company_id,code" }).select("id").single());
+  if (!row) throw new Error("La flotte de démonstration n'a pas été retournée après création.");
   return row.id as string;
 }
 
@@ -183,6 +185,7 @@ async function seedCompany(companyKey: "A" | "B", ids: Record<string, string>, c
     plate_number: "DEMO-" + suffix + "-001", mileage: suffix === "A" ? 84250 : 61300,
     next_oil_change: 90000, assigned_driver_id: driver.id,
   }).select("id").single());
+  if (!vehicle) throw new Error("Le véhicule de démonstration n'a pas été retourné après création.");
   await checked("create secondary fleet vehicle", db.from("vehicles").insert({
     user_id: managerId, company_id: companyId, fleet_id: secondaryFleetId,
     model: suffix === "A" ? "Suzuki Dzire Démo" : "Kia Rio Démo",
@@ -223,7 +226,7 @@ async function provision() {
     }, { onConflict: "user_id" }));
     await checked("assign role " + spec.key, db.from("user_roles").upsert({
       user_id: user.id, role: spec.role,
-    }, { onConflict: "user_id" }));
+    }, { onConflict: "user_id,role" }));
   }
 
   const companyA = await ensureCompany("A", ids.manager_a);
