@@ -20,6 +20,8 @@ CREATE INDEX IF NOT EXISTS vehicles_user_id_idx
   ON public.vehicles(user_id);
 CREATE INDEX IF NOT EXISTS fleet_memberships_company_fleet_idx
   ON public.fleet_memberships(company_id, fleet_id);
+CREATE INDEX IF NOT EXISTS fleet_memberships_company_id_idx
+  ON public.fleet_memberships(company_id);
 CREATE INDEX IF NOT EXISTS incomes_user_id_idx
   ON public.incomes(user_id);
 CREATE INDEX IF NOT EXISTS maintenance_user_id_idx
