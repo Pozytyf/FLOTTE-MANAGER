@@ -22,10 +22,6 @@ CREATE INDEX IF NOT EXISTS fleet_memberships_company_fleet_idx
   ON public.fleet_memberships(company_id, fleet_id);
 CREATE INDEX IF NOT EXISTS fleet_memberships_company_id_idx
   ON public.fleet_memberships(company_id);
-CREATE INDEX IF NOT EXISTS incomes_user_id_idx
-  ON public.incomes(user_id);
-CREATE INDEX IF NOT EXISTS maintenance_user_id_idx
-  ON public.maintenance(user_id);
 CREATE INDEX IF NOT EXISTS maintenance_vehicle_id_idx
   ON public.maintenance(vehicle_id);
 CREATE INDEX IF NOT EXISTS notification_log_company_id_idx
@@ -50,8 +46,6 @@ CREATE INDEX IF NOT EXISTS vehicle_gps_points_import_id_idx
   ON public.vehicle_gps_points(import_id);
 CREATE INDEX IF NOT EXISTS vehicles_assigned_driver_id_idx
   ON public.vehicles(assigned_driver_id);
-CREATE INDEX IF NOT EXISTS vehicles_user_id_idx
-  ON public.vehicles(user_id);
 
 -- Admin access is already included in the scoped SELECT policies. Keep write
 -- policies command-specific so they do not create a second permissive SELECT.
@@ -101,13 +95,25 @@ CREATE POLICY documents_tenant_select
     )
   );
 
--- Legacy trigger helpers also run with a fixed, safe search path. All objects
--- outside pg_catalog are schema-qualified in their function bodies.
-ALTER FUNCTION public.call_notification_function(jsonb)
-  SET search_path = pg_catalog, public, pg_temp;
-ALTER FUNCTION public.handle_new_user()
-  SET search_path = pg_catalog, public, pg_temp;
-ALTER FUNCTION public.handle_new_user_role()
-  SET search_path = pg_catalog, public, pg_temp;
-ALTER FUNCTION public.incomes_notify_after_insert()
-  SET search_path = pg_catalog, public, pg_temp;
+-- Older deployments may not contain every legacy trigger helper. Guard each
+-- ALTER so clean database rebuilds and upgraded installations behave equally.
+DO $migration$
+BEGIN
+  IF to_regprocedure('public.call_notification_function(jsonb)') IS NOT NULL THEN
+    ALTER FUNCTION public.call_notification_function(jsonb)
+      SET search_path = pg_catalog, public, pg_temp;
+  END IF;
+  IF to_regprocedure('public.handle_new_user()') IS NOT NULL THEN
+    ALTER FUNCTION public.handle_new_user()
+      SET search_path = pg_catalog, public, pg_temp;
+  END IF;
+  IF to_regprocedure('public.handle_new_user_role()') IS NOT NULL THEN
+    ALTER FUNCTION public.handle_new_user_role()
+      SET search_path = pg_catalog, public, pg_temp;
+  END IF;
+  IF to_regprocedure('public.incomes_notify_after_insert()') IS NOT NULL THEN
+    ALTER FUNCTION public.incomes_notify_after_insert()
+      SET search_path = pg_catalog, public, pg_temp;
+  END IF;
+END
+$migration$;
