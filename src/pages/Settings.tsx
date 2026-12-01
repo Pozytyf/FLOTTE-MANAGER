@@ -23,7 +23,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { User, Camera, Bell, Save, Loader2, Globe, Mail, Send } from "lucide-react";
+import {
+  User,
+  Camera,
+  Bell,
+  Save,
+  Loader2,
+  Globe,
+  Mail,
+  Send,
+  ExternalLink,
+  RefreshCw,
+  AlertTriangle,
+  CheckCircle2,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { useTranslation } from "react-i18next";
 import { PageSEO } from "@/components/PageSEO";
@@ -33,6 +47,12 @@ import {
   isValidEmailAddress,
   normalizePhoneNumber,
 } from "@/lib/security";
+import {
+  getPushEnvironmentStatus,
+  requestBrowserPushPermission,
+  showBrowserNotification,
+  type PushEnvironmentStatus,
+} from "@/lib/pushPermissions";
 
 interface Profile {
   id: string;
@@ -108,6 +128,27 @@ const Settings = () => {
     first_name: "",
     last_name: "",
   });
+  const [pushStatus, setPushStatus] = useState<PushEnvironmentStatus>(() =>
+    getPushEnvironmentStatus()
+  );
+
+  const refreshPushStatus = useCallback(() => {
+    setPushStatus(getPushEnvironmentStatus());
+  }, []);
+
+  useEffect(() => {
+    refreshPushStatus();
+    const handleFocus = () => refreshPushStatus();
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") refreshPushStatus();
+    };
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [refreshPushStatus]);
 
   const fetchData = useCallback(async () => {
     if (!user) {
@@ -180,7 +221,7 @@ const Settings = () => {
       toast({
         title: t("common.error"),
         description:
-          validation.reason === "too_large"
+          "reason" in validation && validation.reason === "too_large"
             ? t("settings.imageTooLarge")
             : t("settings.invalidImage"),
         variant: "destructive",
@@ -364,18 +405,94 @@ const Settings = () => {
     }
   };
 
+  const persistPushEnabled = async (enabled: boolean) => {
+    const nextSettings = { ...alertSettings, push_enabled: enabled };
+    setAlertSettings(nextSettings);
+    if (!user) return;
+    const { error } = await supabase
+      .from("user_alert_settings")
+      .upsert(
+        {
+          user_id: user.id,
+          ...nextSettings,
+        },
+        { onConflict: "user_id" }
+      );
+    if (!error) {
+      triggerAlertsRefresh();
+    }
+  };
+
   const requestPushPermission = async () => {
-    if (!("Notification" in window)) {
-      toast({ title: t("settings.notSupportedTitle"), description: t("notifications.notSupported"), variant: "destructive" });
+    const result = await requestBrowserPushPermission();
+    refreshPushStatus();
+
+    if (result.ok) {
+      await persistPushEnabled(true);
+      toast({ title: t("common.success"), description: t("notifications.enabled") });
       return;
     }
 
-    const permission = await Notification.requestPermission();
-    if (permission === "granted") {
-      setAlertSettings((prev) => ({ ...prev, push_enabled: true }));
+    if (result.reason === "unsupported") {
+      toast({
+        title: t("settings.notSupportedTitle"),
+        description: t("notifications.notSupported"),
+        variant: "destructive",
+      });
+    } else if (result.reason === "iframe_blocked") {
+      toast({
+        title: t("settings.deniedTitle"),
+        description: t("notifications.iframeBlocked"),
+        variant: "destructive",
+      });
+    } else if (result.reason === "dismissed") {
+      toast({
+        title: t("settings.deniedTitle"),
+        description: t("notifications.dismissed"),
+        variant: "destructive",
+      });
+    } else {
+      toast({
+        title: t("settings.deniedTitle"),
+        description: t("notifications.denied"),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleRecheckPushPermission = async () => {
+    const status = getPushEnvironmentStatus();
+    setPushStatus(status);
+    if (status.permission === "granted") {
+      await persistPushEnabled(true);
+      toast({ title: t("common.success"), description: t("notifications.enabled") });
+    } else if (status.permission === "default") {
+      await requestPushPermission();
+    } else {
+      toast({
+        title: t("settings.deniedTitle"),
+        description: status.inIframe
+          ? t("notifications.iframeBlocked")
+          : t("notifications.denied"),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleTestPushNotification = async () => {
+    const sent = await showBrowserNotification(t("notifications.testPushTitle"), {
+      body: t("notifications.testPushBody"),
+      icon: "/pwa-192x192.png",
+      tag: "vtc-test-notification",
+    });
+    if (sent) {
       toast({ title: t("common.success"), description: t("notifications.enabled") });
     } else {
-      toast({ title: t("settings.deniedTitle"), description: t("notifications.denied"), variant: "destructive" });
+      toast({
+        title: t("common.error"),
+        description: t("notifications.testPushFailed"),
+        variant: "destructive",
+      });
     }
   };
 
@@ -505,21 +622,106 @@ const Settings = () => {
           <CardDescription>{t("settings.alertSettingsDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>{t("settings.pushNotifications")}</Label>
-              <p className="text-sm text-muted-foreground">{t("settings.pushNotificationsDesc")}</p>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label>{t("settings.pushNotifications")}</Label>
+                  {pushStatus.permission === "granted" && (
+                    <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="mr-1 h-3 w-3" />
+                      {t("notifications.statusGranted")}
+                    </Badge>
+                  )}
+                  {pushStatus.permission === "denied" && (
+                    <Badge variant="destructive">
+                      {t("notifications.statusDenied")}
+                    </Badge>
+                  )}
+                  {pushStatus.permission === "default" && (
+                    <Badge variant="secondary">
+                      {t("notifications.statusDefault")}
+                    </Badge>
+                  )}
+                  {pushStatus.permission === "unsupported" && (
+                    <Badge variant="secondary">
+                      {t("notifications.statusUnsupported")}
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground">{t("settings.pushNotificationsDesc")}</p>
+              </div>
+              <Switch
+                checked={alertSettings.push_enabled && pushStatus.permission === "granted"}
+                disabled={!pushStatus.supported}
+                onCheckedChange={(checked) => {
+                  if (checked) {
+                    void requestPushPermission();
+                  } else {
+                    void persistPushEnabled(false);
+                  }
+                }}
+              />
             </div>
-            <Switch
-              checked={alertSettings.push_enabled}
-              onCheckedChange={(checked) => {
-                if (checked) {
-                  void requestPushPermission();
-                } else {
-                  setAlertSettings((prev) => ({ ...prev, push_enabled: false }));
-                }
-              }}
-            />
+
+            {pushStatus.permission === "granted" && alertSettings.push_enabled && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleTestPushNotification()}
+                >
+                  <Bell className="mr-2 h-3.5 w-3.5" />
+                  {t("notifications.testPush")}
+                </Button>
+              </div>
+            )}
+
+            {(!pushStatus.supported || pushStatus.permission === "denied" || (pushStatus.inIframe && pushStatus.permission !== "granted")) && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <div className="space-y-2">
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {!pushStatus.supported
+                        ? t("notifications.unsupportedHint")
+                        : pushStatus.inIframe
+                          ? t("notifications.iframeHint")
+                          : t("notifications.browserBlockedHint")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("notifications.emailAlternativeHint")}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {pushStatus.inIframe && typeof window !== "undefined" && (
+                        <Button asChild variant="outline" size="sm">
+                          <a
+                            href={window.location.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <ExternalLink className="mr-2 h-3.5 w-3.5" />
+                            {t("notifications.openInNewTab")}
+                          </a>
+                        </Button>
+                      )}
+                      {pushStatus.supported && !pushStatus.inIframe && pushStatus.permission === "denied" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void handleRecheckPushPermission()}
+                        >
+                          <RefreshCw className="mr-2 h-3.5 w-3.5" />
+                          {t("notifications.recheckPermission")}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <Separator />

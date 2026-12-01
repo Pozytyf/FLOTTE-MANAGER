@@ -5,10 +5,16 @@ interface RoleGuardProps {
   children: ReactNode;
   allowedRoles: UserRole[];
   fallback?: ReactNode;
+  allowPersonalSolo?: boolean;
 }
 
-export const RoleGuard = ({ children, allowedRoles, fallback }: RoleGuardProps) => {
-  const { role, loading } = useUserRole();
+export const RoleGuard = ({
+  children,
+  allowedRoles,
+  fallback,
+  allowPersonalSolo = false,
+}: RoleGuardProps) => {
+  const { role, isPersonalSolo, loading } = useUserRole();
 
   if (loading) {
     return (
@@ -18,7 +24,11 @@ export const RoleGuard = ({ children, allowedRoles, fallback }: RoleGuardProps) 
     );
   }
 
-  if (!role || !allowedRoles.includes(role)) {
+  const permitted =
+    (role !== null && allowedRoles.includes(role)) ||
+    (allowPersonalSolo && isPersonalSolo && role !== null);
+
+  if (!permitted) {
     return fallback ? <>{fallback}</> : null;
   }
 

@@ -17,11 +17,13 @@ export const useAlerts = () => {
   const { i18n } = useTranslation();
   const lang = normalizeLanguage(i18n.language);
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [pushEnabled, setPushEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const fetchAlerts = useCallback(async () => {
     if (!user) {
       setAlerts([]);
+      setPushEnabled(false);
       setLoading(false);
       return;
     }
@@ -66,6 +68,7 @@ export const useAlerts = () => {
       lang
     );
 
+    setPushEnabled(thresholds.push_enabled);
     setAlerts(computed);
     setLoading(false);
   }, [user, lang]);
@@ -75,6 +78,7 @@ export const useAlerts = () => {
       void fetchAlerts();
     } else {
       setAlerts([]);
+      setPushEnabled(false);
       setLoading(false);
     }
   }, [user, fetchAlerts]);
@@ -87,5 +91,5 @@ export const useAlerts = () => {
     return () => window.removeEventListener(ALERTS_REFRESH_EVENT, onRefresh);
   }, [fetchAlerts]);
 
-  return { alerts, loading, refetch: fetchAlerts };
+  return { alerts, pushEnabled, loading, refetch: fetchAlerts };
 };

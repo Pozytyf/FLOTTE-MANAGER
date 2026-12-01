@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/lib/auth";
+import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { RoleGuard } from "@/components/RoleGuard";
 import Layout from "@/components/Layout";
@@ -29,6 +30,9 @@ import Settings from "./pages/Settings";
 import DriverDashboard from "./pages/DriverDashboard";
 import Invoices from "./pages/Invoices";
 import Documents from "./pages/Documents";
+import Companies from "./pages/Companies";
+import Plans from "./pages/Plans";
+import AdminPanel from "./pages/AdminPanel";
 import Install from "./pages/Install";
 import NotFound from "./pages/NotFound";
 
@@ -73,7 +77,8 @@ const App = () => {
         )}
         <BrowserRouter>
           <AuthProvider>
-            <Routes>
+            <WorkspaceProvider>
+              <Routes>
               <Route path="/auth" element={<Auth />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
@@ -203,7 +208,11 @@ const App = () => {
                 element={
                   <ProtectedRoute>
                     <Layout>
-                      <RoleGuard allowedRoles={["admin"]} fallback={<Navigate to="/" replace />}>
+                      <RoleGuard
+                        allowedRoles={["admin", "company", "owner", "manager", "accountant"]}
+                        allowPersonalSolo
+                        fallback={<Navigate to="/" replace />}
+                      >
                         <Profitability />
                       </RoleGuard>
                     </Layout>
@@ -250,9 +259,42 @@ const App = () => {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/companies"
+                element={
+                  <ProtectedRoute>
+                    <Layout>
+                      <Companies />
+                    </Layout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/plans"
+                element={
+                  <ProtectedRoute>
+                    <Layout>
+                      <Plans />
+                    </Layout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <ProtectedRoute>
+                    <Layout>
+                      <RoleGuard allowedRoles={["admin"]} fallback={<Navigate to="/" replace />}>
+                        <AdminPanel />
+                      </RoleGuard>
+                    </Layout>
+                  </ProtectedRoute>
+                }
+              />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
-            </Routes>
+              </Routes>
+            </WorkspaceProvider>
           </AuthProvider>
         </BrowserRouter>
       </TooltipProvider>

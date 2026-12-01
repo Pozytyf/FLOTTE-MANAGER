@@ -2,8 +2,17 @@ import { ReactNode, useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/hooks/useUserRole";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Car,
   TrendingUp,
@@ -24,6 +33,10 @@ import {
   FolderOpen,
   ClipboardCheck,
   MapPin,
+  Building2,
+  CreditCard,
+  ShieldCheck,
+  AlertTriangle,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -33,6 +46,7 @@ import { PWAInstallButton } from "@/components/PWAInstallButton";
 import { MobileQuickActions } from "@/components/MobileQuickActions";
 import { useTranslation } from "react-i18next";
 import { changeLanguage, getCurrentLanguage } from "@/lib/i18n";
+import { canAccessPath, ROLE_DEFINITIONS } from "@/lib/rbac";
 
 interface LayoutProps {
   children: ReactNode;
@@ -42,26 +56,40 @@ const Layout = ({ children }: LayoutProps) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { signOut } = useAuth();
-  const { isAdmin } = useUserRole();
+  const { isAdmin, role, isPersonalSolo } = useUserRole();
+  const {
+    companies,
+    activeCompanyId,
+    switchCompany,
+    platformSettings,
+    currentPlan,
+  } = useWorkspace();
   const isMobile = useIsMobile();
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const { t } = useTranslation();
 
-  // Activate push notifications
   usePushNotifications();
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem("theme") as "light" | "dark" | null;
-    if (savedTheme) {
-      setTheme(savedTheme);
-      document.documentElement.classList.toggle("dark", savedTheme === "dark");
+    try {
+      const savedTheme = localStorage.getItem("theme") as "light" | "dark" | null;
+      if (savedTheme) {
+        setTheme(savedTheme);
+        document.documentElement.classList.toggle("dark", savedTheme === "dark");
+      }
+    } catch {
+      // Ignore storage restrictions
     }
   }, []);
 
   const toggleTheme = () => {
     const newTheme = theme === "light" ? "dark" : "light";
     setTheme(newTheme);
-    localStorage.setItem("theme", newTheme);
+    try {
+      localStorage.setItem("theme", newTheme);
+    } catch {
+      // Ignore storage restrictions
+    }
     document.documentElement.classList.toggle("dark", newTheme === "dark");
   };
 
@@ -81,25 +109,63 @@ const Layout = ({ children }: LayoutProps) => {
   const additionalItems = [
     { icon: Timer, label: t("nav.shifts"), path: "/shifts" },
     { icon: UserCircle, label: t("nav.myDashboard"), path: "/driver-dashboard" },
-    { icon: PieChart, label: t("nav.profitability"), path: "/profitability", adminOnly: true },
+    { icon: PieChart, label: t("nav.profitability"), path: "/profitability" },
+    { icon: Building2, label: t("nav.companies"), path: "/companies" },
+    { icon: CreditCard, label: t("nav.plans"), path: "/plans" },
+    { icon: ShieldCheck, label: t("nav.admin"), path: "/admin", adminOnly: true },
   ];
 
-  const menuItems = [
-    ...baseMenuItems,
-    ...additionalItems.filter((item) => !item.adminOnly || isAdmin),
-  ];
+  const menuItems = [...baseMenuItems, ...additionalItems].filter((item) => {
+    if ("adminOnly" in item && item.adminOnly) return isAdmin;
+    return canAccessPath(role, item.path, isPersonalSolo);
+  });
 
   const [sheetOpen, setSheetOpen] = useState(false);
 
+  const roleDef = role ? ROLE_DEFINITIONS[role] : null;
+
   const NavContent = () => (
     <>
-      <div className="flex items-center gap-2 border-b border-border px-6 py-4">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-          <Car className="h-6 w-6 text-primary-foreground" />
+      <div className="border-b border-border px-4 py-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
+              <Car className="h-5 w-5 text-primary-foreground" />
+            </div>
+            <div>
+              <h1 className="text-base font-bold leading-tight text-foreground">VTC Manager</h1>
+              {roleDef && (
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  {t(roleDef.labelKey)}
+                </p>
+              )}
+            </div>
+          </div>
+          <Badge variant="outline" className="text-[10px] px-1.5 py-0.5">
+            {currentPlan.name}
+          </Badge>
         </div>
-        <h1 className="text-lg font-bold text-foreground">VTC Manager</h1>
+
+        {companies.length > 0 && (
+          <Select
+            value={activeCompanyId ?? undefined}
+            onValueChange={(val) => switchCompany(val)}
+          >
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder={t("companies.selectCompany")} />
+            </SelectTrigger>
+            <SelectContent>
+              {companies.map((c) => (
+                <SelectItem key={c.id} value={c.id} className="text-xs">
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
-      <nav className="flex-1 space-y-1 p-4 overflow-y-auto">
+
+      <nav className="flex-1 space-y-1 p-3 overflow-y-auto">
         {menuItems.map((item) => {
           const isActive =
             location.pathname === item.path ||
@@ -114,13 +180,13 @@ const Layout = ({ children }: LayoutProps) => {
                 setSheetOpen(false);
               }}
             >
-              <item.icon className="h-5 w-5" />
-              {item.label}
+              <item.icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
             </Button>
           );
         })}
       </nav>
-      <div className="space-y-2 border-t border-border p-4">
+      <div className="space-y-1.5 border-t border-border p-3">
         <PWAInstallButton onNavigate={() => setSheetOpen(false)} />
         <Button
           variant={location.pathname === "/settings" ? "secondary" : "ghost"}
@@ -130,7 +196,7 @@ const Layout = ({ children }: LayoutProps) => {
             setSheetOpen(false);
           }}
         >
-          <Settings className="h-5 w-5" />
+          <Settings className="h-4 w-4" />
           {t("nav.settings")}
         </Button>
         <Button
@@ -141,7 +207,7 @@ const Layout = ({ children }: LayoutProps) => {
             changeLanguage(newLang);
           }}
         >
-          <Globe className="h-5 w-5" />
+          <Globe className="h-4 w-4" />
           {getCurrentLanguage() === "fr" ? "🇬🇧 English" : "🇫🇷 Français"}
         </Button>
         <Button
@@ -149,7 +215,7 @@ const Layout = ({ children }: LayoutProps) => {
           className="w-full justify-start gap-3"
           onClick={toggleTheme}
         >
-          {theme === "light" ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+          {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
           {theme === "light" ? t("nav.darkMode") : t("nav.lightMode")}
         </Button>
         <Button
@@ -157,7 +223,7 @@ const Layout = ({ children }: LayoutProps) => {
           className="w-full justify-start gap-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
           onClick={signOut}
         >
-          <LogOut className="h-5 w-5" />
+          <LogOut className="h-4 w-4" />
           {t("nav.logout")}
         </Button>
       </div>
@@ -209,7 +275,15 @@ const Layout = ({ children }: LayoutProps) => {
       {/* Main Content */}
       <main className={`flex-1 ${!isMobile ? "ml-64" : "mt-14 pb-20"}`}>
         {!isMobile && (
-          <div className="sticky top-0 z-30 flex justify-end border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-6 py-3">
+          <div className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-6 py-3">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              {platformSettings.maintenance_mode && (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  {platformSettings.maintenance_message || t("admin.maintenanceActiveBanner")}
+                </span>
+              )}
+            </div>
             <AlertsBanner />
           </div>
         )}

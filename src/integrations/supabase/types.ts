@@ -29,6 +29,90 @@ export type Database = {
         }
         Relationships: []
       }
+      companies: {
+        Row: {
+          address: string | null
+          created_at: string
+          email: string | null
+          id: string
+          legal_name: string | null
+          name: string
+          ncc: string | null
+          owner_user_id: string | null
+          phone: string | null
+          plan_code: string
+          plan_expires_at: string | null
+          rccm: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          address?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          legal_name?: string | null
+          name: string
+          ncc?: string | null
+          owner_user_id?: string | null
+          phone?: string | null
+          plan_code?: string
+          plan_expires_at?: string | null
+          rccm?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          legal_name?: string | null
+          name?: string
+          ncc?: string | null
+          owner_user_id?: string | null
+          phone?: string | null
+          plan_code?: string
+          plan_expires_at?: string | null
+          rccm?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      company_members: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          invited_email: string | null
+          role: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          invited_email?: string | null
+          role?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          invited_email?: string | null
+          role?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       documents: {
         Row: {
           alert_days: number | null
@@ -669,6 +753,63 @@ export type Database = {
           transaction_id?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      subscription_plans: {
+        Row: {
+          annual_discount_percent: number
+          badge_label: string | null
+          code: string
+          created_at: string
+          currency: string
+          description: string | null
+          features: Json
+          is_active: boolean
+          max_companies: number | null
+          max_drivers: number | null
+          max_users: number | null
+          max_vehicles: number | null
+          monthly_price: number
+          name: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          annual_discount_percent?: number
+          badge_label?: string | null
+          code: string
+          created_at?: string
+          currency?: string
+          description?: string | null
+          features?: Json
+          is_active?: boolean
+          max_companies?: number | null
+          max_drivers?: number | null
+          max_users?: number | null
+          max_vehicles?: number | null
+          monthly_price?: number
+          name: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          annual_discount_percent?: number
+          badge_label?: string | null
+          code?: string
+          created_at?: string
+          currency?: string
+          description?: string | null
+          features?: Json
+          is_active?: boolean
+          max_companies?: number | null
+          max_drivers?: number | null
+          max_users?: number | null
+          max_vehicles?: number | null
+          monthly_price?: number
+          name?: string
+          sort_order?: number
+          updated_at?: string
         }
         Relationships: []
       }

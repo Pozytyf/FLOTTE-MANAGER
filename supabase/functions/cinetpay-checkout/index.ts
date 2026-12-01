@@ -47,16 +47,28 @@ Deno.serve(async (req) => {
 
     const { plan, months = 1, returnUrl } = await req.json();
     const m = Number(months);
-    if (!PLAN_PRICES[plan] || ![1, 3, 12].includes(m)) return json({ error: "Forfait invalide" }, 400);
+    if (typeof plan !== "string" || ![1, 3, 12].includes(m)) return json({ error: "Forfait invalide" }, 400);
     if (!isAllowedReturnUrl(returnUrl, req)) return json({ error: "URL de retour non autorisée" }, 400);
 
     const apikey = Deno.env.get("CINETPAY_API_KEY");
     const siteId = Deno.env.get("CINETPAY_SITE_ID");
     if (!apikey || !siteId) return json({ error: "Paiement pas encore configuré" }, 503);
 
-    const amount = PLAN_PRICES[plan] * m;
-    const transactionId = `VTC${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: configuredPlan } = await admin
+      .from("subscription_plans")
+      .select("code, monthly_price, annual_discount_percent, is_active")
+      .eq("code", plan)
+      .maybeSingle();
+
+    const baseMonthlyPrice = configuredPlan?.is_active
+      ? Number(configuredPlan.monthly_price)
+      : PLAN_PRICES[plan];
+    if (!baseMonthlyPrice || baseMonthlyPrice <= 0) return json({ error: "Forfait invalide" }, 400);
+
+    const discountPct = configuredPlan && m === 12 ? Number(configuredPlan.annual_discount_percent || 0) : 0;
+    const amount = Math.round(baseMonthlyPrice * m * (1 - discountPct / 100));
+    const transactionId = `VTC${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const { error: insErr } = await admin.from("subscription_payments").insert({
       user_id: user.id, transaction_id: transactionId, plan, months: m, amount,
     });
