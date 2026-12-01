@@ -86,11 +86,31 @@ DECLARE
   lim integer;
   cnt integer;
 BEGIN
-  IF public.has_role(NEW.user_id, 'admin'::public.app_role) THEN
+  -- Trigger execution may originate from the service-role API, where
+  -- auth.uid() is NULL. Resolve the persisted owner's plan directly here;
+  -- public.effective_plan remains restricted to self/admin RPC callers.
+  IF EXISTS (
+    SELECT 1 FROM public.user_roles
+    WHERE user_id = NEW.user_id AND role = 'admin'::public.app_role
+  ) THEN
     RETURN NEW;
   END IF;
 
-  lim := public.plan_vehicle_limit(public.effective_plan(NEW.user_id));
+  SELECT public.plan_vehicle_limit(
+    CASE
+      WHEN s.status = 'active'
+       AND (s.plan = 'free' OR s.current_period_end > now())
+      THEN s.plan
+      ELSE 'free'
+    END
+  )
+  INTO lim
+  FROM public.subscriptions AS s
+  WHERE s.user_id = NEW.user_id;
+
+  IF NOT FOUND THEN
+    lim := 1;
+  END IF;
   IF lim IS NULL THEN
     RETURN NEW;
   END IF;
