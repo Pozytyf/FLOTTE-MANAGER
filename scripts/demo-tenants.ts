@@ -6,9 +6,9 @@
  * Never expose the service-role key to a browser or commit it to the repository.
  *
  * DENO:
- *   deno run --allow-env scripts/demo-tenants.ts
- *   deno run --allow-env scripts/demo-tenants.ts --apply
- *   deno run --allow-env scripts/demo-tenants.ts --cleanup
+ *   deno run --allow-env --allow-net scripts/demo-tenants.ts
+ *   deno run --allow-env --allow-net scripts/demo-tenants.ts --apply
+ *   deno run --allow-env --allow-net scripts/demo-tenants.ts --cleanup
  */
 import { createClient } from "npm:@supabase/supabase-js@2";
 
