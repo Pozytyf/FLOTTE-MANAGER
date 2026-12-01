@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseUserRole } from "./roleResolution";
+import { parseUserRole, resolveUserRole } from "./roleResolution";
 
 describe("parseUserRole", () => {
   it.each([
@@ -17,4 +17,19 @@ describe("parseUserRole", () => {
       expect(parseUserRole(input)).toBeNull();
     },
   );
+});
+
+describe("resolveUserRole", () => {
+  it("prefers the platform admin capability without discarding other roles", () => {
+    expect(resolveUserRole(["driver", "admin"])).toBe("admin");
+  });
+
+  it("uses the highest available tenant scope", () => {
+    expect(resolveUserRole(["driver", "fleet_manager", "manager"])).toBe("manager");
+    expect(resolveUserRole(["driver", "fleet_manager"])).toBe("fleet_manager");
+  });
+
+  it("returns null when no recognized role exists", () => {
+    expect(resolveUserRole(["unknown", null])).toBeNull();
+  });
 });
