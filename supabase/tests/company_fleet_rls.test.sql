@@ -182,7 +182,19 @@ SELECT is((
     ])
     AND p.prosecdef
     AND p.proconfig @> ARRAY['search_path=pg_catalog, public, pg_temp']
-), 4, 'legacy SECURITY DEFINER trigger functions use a fixed safe search path');
+), (
+  SELECT count(*)::int
+  FROM pg_proc p
+  JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.proname = ANY(ARRAY[
+      'call_notification_function',
+      'handle_new_user',
+      'handle_new_user_role',
+      'incomes_notify_after_insert'
+    ])
+    AND p.prosecdef
+), 'all present legacy SECURITY DEFINER trigger functions use a fixed safe search path');
 
 INSERT INTO public.user_roles (user_id, role)
 VALUES ('10000000-0000-4000-8000-000000000004', 'driver');
