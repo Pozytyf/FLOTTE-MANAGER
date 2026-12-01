@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { parseUserRole, type UserRole } from "@/lib/roleResolution";
+import { resolveUserRole, type UserRole } from "@/lib/roleResolution";
 export type { UserRole } from "@/lib/roleResolution";
 
 interface UseUserRoleReturn {
@@ -38,15 +38,14 @@ export const useUserRole = (): UseUserRoleReturn => {
       const { data, error } = await supabase
         .from("user_roles")
         .select("role")
-        .eq("user_id", user.id)
-        .maybeSingle();
+        .eq("user_id", user.id);
 
       if (request !== requestVersion.current) return;
       if (error) {
         console.error("Error fetching user role:", error);
         setResolvedRole({ userId: user.id, role: null });
       } else {
-        setResolvedRole({ userId: user.id, role: parseUserRole(data?.role) });
+        setResolvedRole({ userId: user.id, role: resolveUserRole(data?.map((row) => row.role)) });
       }
     } catch (err) {
       if (request === requestVersion.current) {
