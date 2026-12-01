@@ -1,6 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Tenant columns are defined by the in-branch SQL migrations; generated Supabase client types are refreshed in a separate schema-sync change. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import { usePendingSync } from "@/hooks/useOfflineCache";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,10 +60,12 @@ interface Vehicle {
   id: string;
   model: string;
   plate_number: string;
+  fleet_id?: string | null;
 }
 
 const Expenses = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const { toast } = useToast();
   const { t, i18n } = useTranslation();
   const lang = normalizeLanguage(i18n.language);
@@ -95,21 +99,21 @@ const Expenses = () => {
   }, [periodFilter]);
 
   const fetchVehicles = useCallback(async () => {
-    if (!user) return;
-    const { data } = await supabase
-      .from("vehicles")
-      .select("id, model, plate_number")
-      .eq("user_id", user.id);
+    if (!user || !companyId) return;
+    let query = (supabase as any).from("vehicles").select("id, model, plate_number, fleet_id").eq("company_id", companyId);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data } = await query;
     setVehicles(data || []);
-  }, [user]);
+  }, [user, companyId, fleetId]);
 
   const fetchExpenses = useCallback(async () => {
-    if (!user) return;
-    let query = supabase
+    if (!user || !companyId) { setExpenses([]); setLoading(false); return; }
+    let query = (supabase as any)
       .from("expenses")
       .select("id, date, category, amount, description, vehicle_id")
-      .eq("user_id", user.id)
+      .eq("company_id", companyId)
       .order("date", { ascending: false });
+    if (fleetId) query = query.eq("fleet_id", fleetId);
 
     if (startDate) {
       query = query.gte("date", startDate);
@@ -135,7 +139,7 @@ const Expenses = () => {
       setExpenses(filteredData);
     }
     setLoading(false);
-  }, [user, startDate, endDate, vehicleFilter, toast, t]);
+  }, [user, companyId, fleetId, startDate, endDate, vehicleFilter, toast, t]);
 
   useEffect(() => {
     void fetchVehicles();
@@ -185,7 +189,7 @@ const Expenses = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrors([]);
-    if (!user) return;
+    if (!user || !companyId) return;
 
     const validation = expenseSchema.safeParse(formData);
     if (!validation.success) {
@@ -194,6 +198,8 @@ const Expenses = () => {
     }
 
     const payload = {
+      company_id: companyId,
+      fleet_id: vehicles.find((vehicle) => vehicle.id === formData.vehicle_id)?.fleet_id ?? fleetId,
       date: formData.date,
       category: formData.category,
       amount: parseFloat(formData.amount),
@@ -221,8 +227,7 @@ const Expenses = () => {
     }
 
     if (editingExpense) {
-      const { error } = await supabase
-        .from("expenses")
+      const { error } = await (supabase as any).from("expenses")
         .update(payload)
         .eq("id", editingExpense.id);
 
@@ -242,7 +247,7 @@ const Expenses = () => {
         handleCloseDialog();
       }
     } else {
-      const { error } = await supabase.from("expenses").insert({
+      const { error } = await (supabase as any).from("expenses").insert({
         user_id: user.id,
         ...payload,
       });
@@ -279,7 +284,7 @@ const Expenses = () => {
       return;
     }
 
-    const { error } = await supabase.from("expenses").delete().eq("id", deleteId);
+    const { error } = await (supabase as any).from("expenses").delete().eq("id", deleteId);
 
     if (error) {
       devLog.error("Error deleting expense:", error);

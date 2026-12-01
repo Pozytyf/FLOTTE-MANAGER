@@ -1,6 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Tenant columns are defined by the in-branch SQL migrations; generated Supabase client types are refreshed in a separate schema-sync change. */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import { triggerAlertsRefresh } from "@/hooks/useAlerts";
 import { usePendingSync } from "@/hooks/useOfflineCache";
 import { Button } from "@/components/ui/button";
@@ -57,12 +59,14 @@ interface Vehicle {
   id: string;
   model: string;
   plate_number: string;
+  fleet_id?: string | null;
   mileage: number;
   next_oil_change?: number | null;
 }
 
 const Maintenance = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const userId = user?.id ?? null;
   const vehiclesRequestVersion = useRef(0);
   const maintenanceRequestVersion = useRef(0);
@@ -101,12 +105,11 @@ const Maintenance = () => {
   const [completeUpdateVehicle, setCompleteUpdateVehicle] = useState(true);
 
   const fetchVehicles = useCallback(async () => {
-    if (!userId) { setVehicles([]); return; }
+    if (!userId || !companyId) { setVehicles([]); return; }
     const requestId = ++vehiclesRequestVersion.current;
-    const { data, error } = await supabase
-      .from("vehicles")
-      .select("id, model, plate_number, mileage, next_oil_change")
-      .eq("user_id", userId);
+    let query = (supabase as any).from("vehicles").select("id, model, plate_number, mileage, next_oil_change, fleet_id").eq("company_id", companyId);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data, error } = await query;
     if (requestId !== vehiclesRequestVersion.current) return;
     if (error) {
       setVehicles([]);
@@ -114,16 +117,14 @@ const Maintenance = () => {
       return;
     }
     setVehicles(data || []);
-  }, [userId, toast, t]);
+  }, [userId, companyId, fleetId, toast, t]);
 
   const fetchMaintenances = useCallback(async () => {
-    if (!userId) { setMaintenances([]); setLoading(false); return; }
+    if (!userId || !companyId) { setMaintenances([]); setLoading(false); return; }
     const requestId = ++maintenanceRequestVersion.current;
-    const { data, error } = await supabase
-      .from("maintenance")
-      .select("*")
-      .eq("user_id", userId)
-      .order("date", { ascending: false });
+    let query = (supabase as any).from("maintenance").select("*").eq("company_id", companyId).order("date", { ascending: false });
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data, error } = await query;
     if (requestId !== maintenanceRequestVersion.current) return;
     if (error) {
       setMaintenances([]);
@@ -132,7 +133,7 @@ const Maintenance = () => {
       setMaintenances(data || []);
     }
     setLoading(false);
-  }, [userId, toast, t]);
+  }, [userId, companyId, fleetId, toast, t]);
 
   useLayoutEffect(() => {
     vehiclesRequestVersion.current += 1;
@@ -159,7 +160,7 @@ const Maintenance = () => {
       vehiclesRequestVersion.current += 1;
       maintenanceRequestVersion.current += 1;
     };
-  }, [userId, fetchVehicles, fetchMaintenances]);
+  }, [userId, companyId, fetchVehicles, fetchMaintenances]);
 
   const isOilChangeType = (type: string) =>
     type.toLowerCase().includes("vidange") || type.toLowerCase().includes("oil");
@@ -190,11 +191,10 @@ const Maintenance = () => {
       updatePayload.mileage = lastOilKm;
     }
 
-    const { error } = await supabase
-      .from("vehicles")
+    const { error } = await (supabase as any).from("vehicles")
       .update(updatePayload)
       .eq("id", vehicleId)
-      .eq("user_id", userId ?? "");
+      .eq("company_id", companyId);
 
     if (!error) {
       triggerAlertsRefresh();
@@ -218,6 +218,8 @@ const Maintenance = () => {
     if (!navigator.onLine) {
       addPendingChange("expenses", "insert", {
         user_id: user.id,
+      company_id: companyId,
+      fleet_id: vehicles.find((vehicle) => vehicle.id === params.vehicleId)?.fleet_id ?? fleetId,
         amount: params.cost,
         category: "maintenance",
         date: params.date,
@@ -227,8 +229,10 @@ const Maintenance = () => {
       return true;
     }
 
-    const { error } = await supabase.from("expenses").insert({
+    const { error } = await (supabase as any).from("expenses").insert({
       user_id: user.id,
+      company_id: companyId,
+      fleet_id: vehicles.find((vehicle) => vehicle.id === params.vehicleId)?.fleet_id ?? fleetId,
       amount: params.cost,
       category: "maintenance",
       date: params.date,
@@ -240,7 +244,7 @@ const Maintenance = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !companyId) return;
     setErrors([]);
 
     const validation = maintenanceSchema.safeParse(formData);
@@ -301,8 +305,7 @@ const Maintenance = () => {
     }
 
     if (editingMaintenance) {
-      const { error } = await supabase
-        .from("maintenance")
+      const { error } = await (supabase as any).from("maintenance")
         .update({
           type: formData.type,
           cost: parsedCost,
@@ -315,7 +318,7 @@ const Maintenance = () => {
           next_oil_change_km: nextOilKm,
         })
         .eq("id", editingMaintenance.id)
-        .eq("user_id", userId ?? "");
+        .eq("company_id", companyId);
 
       if (error) {
         toast({ title: t("common.error"), description: t("maintenance.updateError"), variant: "destructive" });
@@ -340,8 +343,10 @@ const Maintenance = () => {
       return;
     }
 
-    const { error } = await supabase.from("maintenance").insert({
+    const { error } = await (supabase as any).from("maintenance").insert({
       user_id: user.id,
+      company_id: companyId,
+      fleet_id: vehicles.find((vehicle) => vehicle.id === vehicleIdOrNull)?.fleet_id ?? fleetId,
       type: formData.type,
       cost: parsedCost,
       date: formData.date,
@@ -410,8 +415,7 @@ const Maintenance = () => {
     const interval = completeInterval ? parseInt(completeInterval, 10) : null;
     const nextOilKm = lastOilKm && interval ? lastOilKm + interval : null;
 
-    const { error } = await supabase
-      .from("maintenance")
+    const { error } = await (supabase as any).from("maintenance")
       .update({
         status: "completed",
         cost: finalCost,
@@ -421,7 +425,7 @@ const Maintenance = () => {
         next_oil_change_km: nextOilKm,
       })
       .eq("id", completeTarget.id)
-      .eq("user_id", userId ?? "");
+      .eq("company_id", companyId);
 
     if (error) {
       toast({ title: t("common.error"), description: error.message, variant: "destructive" });
@@ -448,7 +452,7 @@ const Maintenance = () => {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await supabase.from("maintenance").delete().eq("id", deleteId).eq("user_id", userId ?? "");
+    const { error } = await (supabase as any).from("maintenance").delete().eq("id", deleteId).eq("company_id", companyId);
     if (error) {
       toast({ title: t("common.error"), description: t("maintenance.deleteError"), variant: "destructive" });
     } else {

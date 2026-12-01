@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Tenant columns are defined by the in-branch SQL migrations; generated Supabase client types are refreshed in a separate schema-sync change. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useTenant } from "@/lib/tenant";
 import type { Json } from "@/integrations/supabase/types";
 import {
   analyzeGpsPoints,
@@ -104,6 +106,7 @@ const VehicleGps = () => {
   const { vehicleId } = useParams<{ vehicleId: string }>();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const { companyId, fleetId } = useTenant();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -131,30 +134,23 @@ const VehicleGps = () => {
   );
 
   const fetchVehicle = useCallback(async () => {
-    if (!vehicleId) return;
-    const { data, error } = await supabase
-      .from("vehicles")
-      .select("id, model, plate_number, mileage, next_oil_change")
-      .eq("id", vehicleId)
-      .single();
+    if (!vehicleId || !companyId) return;
+    let query = (supabase as any).from("vehicles").select("id, model, plate_number, mileage, next_oil_change").eq("id", vehicleId).eq("company_id", companyId);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data, error } = await query.single();
     if (error) {
       toast({ title: t("common.error"), description: t("gps.loadError"), variant: "destructive" });
       navigate("/vehicle");
       return;
     }
     setVehicle(data);
-  }, [vehicleId, navigate, t, toast]);
+  }, [vehicleId, companyId, fleetId, navigate, t, toast]);
 
   const fetchImports = useCallback(async () => {
-    if (!vehicleId) return;
-    const { data, error } = await supabase
-      .from("vehicle_gps_imports")
-      .select(
-        "id, file_name, source, started_at, ended_at, point_count, distance_km, ignored_segments, mileage_added, created_at"
-      )
-      .eq("vehicle_id", vehicleId)
-      .order("created_at", { ascending: false })
-      .limit(100);
+    if (!vehicleId || !companyId) return;
+    let query = (supabase as any).from("vehicle_gps_imports").select("id, file_name, source, started_at, ended_at, point_count, distance_km, ignored_segments, mileage_added, created_at").eq("vehicle_id", vehicleId).eq("company_id", companyId).order("created_at", { ascending: false }).limit(100);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data, error } = await query;
     if (error) {
       toast({ title: t("common.error"), description: t("gps.loadError"), variant: "destructive" });
       return;
@@ -165,45 +161,38 @@ const VehicleGps = () => {
       if (prev && list.some((item) => item.id === prev)) return prev;
       return list[0]?.id ?? null;
     });
-  }, [vehicleId, t, toast]);
+  }, [vehicleId, companyId, fleetId, t, toast]);
 
   const fetchDevice = useCallback(async () => {
-    if (!vehicleId) return;
-    const { data, error } = await supabase
-      .from("vehicle_gps_devices")
-      .select("id, imei, is_active, last_seen_at, last_latitude, last_longitude")
-      .eq("vehicle_id", vehicleId)
-      .maybeSingle();
+    if (!vehicleId || !companyId) return;
+    let query = (supabase as any).from("vehicle_gps_devices").select("id, imei, is_active, last_seen_at, last_latitude, last_longitude").eq("vehicle_id", vehicleId).eq("company_id", companyId);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data, error } = await query.maybeSingle();
     if (error) {
       toast({ title: t("common.error"), description: t("gps.loadError"), variant: "destructive" });
       return;
     }
     setDevice(data);
-  }, [vehicleId, t, toast]);
+  }, [vehicleId, companyId, fleetId, t, toast]);
 
   const fetchMaintenances = useCallback(async () => {
-    if (!vehicleId) return;
-    const { data } = await supabase
-      .from("maintenance")
-      .select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km")
-      .eq("vehicle_id", vehicleId);
+    if (!vehicleId || !companyId) return;
+    let query = (supabase as any).from("maintenance").select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km").eq("vehicle_id", vehicleId).eq("company_id", companyId);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data } = await query;
     setMaintenances(data || []);
-  }, [vehicleId]);
+  }, [vehicleId, companyId, fleetId]);
 
   useEffect(() => {
-    if (!selectedImportId || !vehicleId) {
+    if (!selectedImportId || !vehicleId || !companyId) {
       setSavedPoints([]);
       return;
     }
     let active = true;
     const loadPoints = async () => {
-      const { data, error } = await supabase
-        .from("vehicle_gps_points")
-        .select("latitude, longitude, recorded_at")
-        .eq("vehicle_id", vehicleId)
-        .eq("import_id", selectedImportId)
-        .order("recorded_at", { ascending: true })
-        .limit(2000);
+      let query = (supabase as any).from("vehicle_gps_points").select("latitude, longitude, recorded_at").eq("vehicle_id", vehicleId).eq("company_id", companyId).eq("import_id", selectedImportId).order("recorded_at", { ascending: true }).limit(2000);
+      if (fleetId) query = query.eq("fleet_id", fleetId);
+      const { data, error } = await query;
       if (!error && active) {
         setSavedPoints(data || []);
       }
@@ -212,7 +201,7 @@ const VehicleGps = () => {
     return () => {
       active = false;
     };
-  }, [selectedImportId, vehicleId]);
+  }, [selectedImportId, vehicleId, companyId, fleetId]);
 
   useEffect(() => {
     setLoading(true);
@@ -271,7 +260,7 @@ const VehicleGps = () => {
     if (!pending || !vehicleId) return;
     setImporting(true);
     try {
-      const { data, error } = await supabase.rpc("import_vehicle_gps_history", {
+      const { data, error } = await (supabase as any).rpc("import_vehicle_gps_history", {
         p_vehicle_id: vehicleId,
         p_points: pending.points as unknown as Json,
         p_file_name: pending.fileName,
@@ -310,7 +299,7 @@ const VehicleGps = () => {
   };
 
   const handleRegisterDevice = async () => {
-    if (!vehicleId) return;
+    if (!vehicleId || !companyId) return;
     const normalizedImei = imei.trim();
     if (!/^\d{15}$/.test(normalizedImei)) {
       toast({ title: t("common.error"), description: t("gps.invalidImei"), variant: "destructive" });
@@ -319,7 +308,7 @@ const VehicleGps = () => {
 
     setSavingDevice(true);
     try {
-      const { error } = await supabase.rpc("register_teltonika_device", {
+      const { error } = await (supabase as any).rpc("register_teltonika_device", {
         p_vehicle_id: vehicleId,
         p_imei: normalizedImei,
       });
@@ -342,10 +331,10 @@ const VehicleGps = () => {
   };
 
   const handleUnregisterDevice = async () => {
-    if (!vehicleId) return;
+    if (!vehicleId || !companyId) return;
     setSavingDevice(true);
     try {
-      const { error } = await supabase.rpc("unregister_teltonika_device", {
+      const { error } = await (supabase as any).rpc("unregister_teltonika_device", {
         p_vehicle_id: vehicleId,
       });
       if (error) throw new Error(t("gps.trackerError"));

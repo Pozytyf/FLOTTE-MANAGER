@@ -1,7 +1,9 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Tenant columns are defined by the in-branch SQL migrations; generated Supabase client types are refreshed in a separate schema-sync change. */
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import { triggerAlertsRefresh } from "@/hooks/useAlerts";
 import {
   computeVehicleOilChangeMetrics,
@@ -36,6 +38,7 @@ import { vehicleSchema, getValidationErrors } from "@/lib/validations";
 
 interface VehicleData {
   id: string;
+  fleet_id?: string | null;
   model: string;
   plate_number: string;
   mileage: number;
@@ -52,10 +55,13 @@ interface Driver {
   id: string;
   first_name: string;
   last_name: string;
+  fleet_id?: string | null;
+  assigned_vehicle_id?: string | null;
 }
 
 const Vehicle = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const { toast } = useToast();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -81,25 +87,21 @@ const Vehicle = () => {
   });
 
   const fetchDrivers = useCallback(async () => {
-    if (!user) return;
-    const { data } = await supabase
-      .from("drivers")
-      .select("id, first_name, last_name")
-      .eq("user_id", user.id)
-      .order("first_name", { ascending: true });
+    if (!user || !companyId) return;
+    let query = (supabase as any).from("drivers").select("id, first_name, last_name, fleet_id, assigned_vehicle_id").eq("company_id", companyId).order("first_name", { ascending: true });
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data } = await query;
     if (data) setDrivers(data);
-  }, [user]);
+  }, [user, companyId, fleetId]);
 
   const fetchVehicles = useCallback(async () => {
-    if (!user) {
+    if (!user || !companyId) {
       setLoading(false);
       return;
     }
-    const { data, error } = await supabase
-      .from("vehicles")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+    let query = (supabase as any).from("vehicles").select("*").eq("company_id", companyId).order("created_at", { ascending: false });
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data, error } = await query;
     if (error) {
       toast({
         title: t("common.error"),
@@ -110,16 +112,15 @@ const Vehicle = () => {
       setVehicles(data || []);
     }
     setLoading(false);
-  }, [user, toast, t]);
+  }, [user, companyId, fleetId, toast, t]);
 
   const fetchMaintenances = useCallback(async () => {
-    if (!user) return;
-    const { data } = await supabase
-      .from("maintenance")
-      .select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km")
-      .eq("user_id", user.id);
+    if (!user || !companyId) return;
+    let query = (supabase as any).from("maintenance").select("id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km").eq("company_id", companyId);
+    if (fleetId) query = query.eq("fleet_id", fleetId);
+    const { data } = await query;
     if (data) setMaintenances(data);
-  }, [user]);
+  }, [user, companyId, fleetId]);
 
   useEffect(() => {
     if (user) {
@@ -129,7 +130,7 @@ const Vehicle = () => {
     } else {
       setLoading(false);
     }
-  }, [user, fetchVehicles, fetchDrivers, fetchMaintenances]);
+  }, [user, companyId, fetchVehicles, fetchDrivers, fetchMaintenances]);
 
   const syncDriverAssignment = async (
     vehicleId: string,
@@ -137,15 +138,20 @@ const Vehicle = () => {
     nextDriverId: string | null
   ) => {
     if (previousDriverId && previousDriverId !== nextDriverId) {
-      await supabase
-        .from("drivers")
+      await (supabase as any).from("drivers")
         .update({ assigned_vehicle_id: null })
         .eq("id", previousDriverId);
     }
     if (nextDriverId) {
-      await supabase
-        .from("drivers")
-        .update({ assigned_vehicle_id: vehicleId })
+      const nextDriver = drivers.find((driver) => driver.id === nextDriverId);
+      if (nextDriver?.assigned_vehicle_id && nextDriver.assigned_vehicle_id !== vehicleId) {
+        await (supabase as any).from("vehicles")
+          .update({ assigned_driver_id: null })
+          .eq("id", nextDriver.assigned_vehicle_id)
+          .eq("company_id", companyId);
+      }
+      await (supabase as any).from("drivers")
+        .update({ assigned_vehicle_id: vehicleId, company_id: companyId, fleet_id: fleetId ?? drivers.find((driver) => driver.id === nextDriverId)?.fleet_id ?? null })
         .eq("id", nextDriverId);
     }
   };
@@ -164,6 +170,8 @@ const Vehicle = () => {
     const nextDriverId = formData.assigned_driver_id || null;
     const vehicleData = {
       user_id: user.id,
+      company_id: companyId,
+      fleet_id: fleetId ?? drivers.find((driver) => driver.id === nextDriverId)?.fleet_id ?? editingVehicle?.fleet_id ?? null,
       model: formData.model.trim(),
       plate_number: formData.plate_number.trim(),
       mileage: parseInt(formData.mileage, 10),
@@ -181,8 +189,7 @@ const Vehicle = () => {
     };
 
     if (editingVehicle) {
-      const { error } = await supabase
-        .from("vehicles")
+      const { error } = await (supabase as any).from("vehicles")
         .update(vehicleData)
         .eq("id", editingVehicle.id);
       if (error) {
@@ -199,8 +206,7 @@ const Vehicle = () => {
         handleCloseDialog();
       }
     } else {
-      const { data: inserted, error } = await supabase
-        .from("vehicles")
+      const { data: inserted, error } = await (supabase as any).from("vehicles")
         .insert(vehicleData)
         .select("id")
         .single();
@@ -243,7 +249,7 @@ const Vehicle = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     const target = vehicles.find((v) => v.id === deleteId);
-    const { error } = await supabase.from("vehicles").delete().eq("id", deleteId);
+    const { error } = await (supabase as any).from("vehicles").delete().eq("id", deleteId);
     if (error) {
       toast({
         title: t("common.error"),
@@ -252,8 +258,7 @@ const Vehicle = () => {
       });
     } else {
       if (target?.assigned_driver_id) {
-        await supabase
-          .from("drivers")
+        await (supabase as any).from("drivers")
           .update({ assigned_vehicle_id: null })
           .eq("id", target.assigned_driver_id);
       }

@@ -1,9 +1,11 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Tenant columns are defined by the in-branch SQL migrations; generated Supabase client types are refreshed in a separate schema-sync change. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Car, Clock, MapPin, Navigation, Radio, Wrench } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import {
   computeVehicleOilChangeMetrics,
   OIL_CHANGE_KM_THRESHOLD,
@@ -40,6 +42,7 @@ interface VehicleRow {
   plate_number: string;
   mileage: number;
   next_oil_change: number | null;
+  fleet_id?: string | null;
 }
 
 interface DeviceRow {
@@ -50,6 +53,7 @@ interface DeviceRow {
   last_seen_at: string | null;
   last_latitude: number | null;
   last_longitude: number | null;
+  fleet_id?: string | null;
 }
 
 interface ImportRow {
@@ -63,10 +67,12 @@ interface ImportRow {
   distance_km: number;
   mileage_added: number;
   created_at: string;
+  fleet_id?: string | null;
 }
 
 const GpsOverview = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
 
@@ -88,43 +94,39 @@ const GpsOverview = () => {
   );
 
   const fetchOverview = useCallback(async () => {
-    if (!user) {
+    if (!user || !companyId) {
       setLoading(false);
       return;
     }
     setLoading(true);
     const [{ data: vehs }, { data: devs }, { data: imps }, { data: maints }] = await Promise.all([
-      supabase
-        .from("vehicles")
-        .select("id, model, plate_number, mileage, next_oil_change")
-        .eq("user_id", user.id)
-        .order("model", { ascending: true }),
-      supabase
-        .from("vehicle_gps_devices")
-        .select("id, vehicle_id, imei, is_active, last_seen_at, last_latitude, last_longitude")
-        .eq("user_id", user.id),
-      supabase
-        .from("vehicle_gps_imports")
+      (supabase as any).from("vehicles")
+        .select("id, model, plate_number, mileage, next_oil_change, fleet_id")
+        .eq("company_id", companyId),
+      (supabase as any).from("vehicle_gps_devices")
+        .select("id, vehicle_id, imei, is_active, last_seen_at, last_latitude, last_longitude, fleet_id")
+        .eq("company_id", companyId),
+      (supabase as any).from("vehicle_gps_imports")
         .select(
-          "id, vehicle_id, file_name, source, started_at, ended_at, point_count, distance_km, mileage_added, created_at"
+          "id, vehicle_id, file_name, source, started_at, ended_at, point_count, distance_km, mileage_added, created_at, fleet_id"
         )
-        .eq("user_id", user.id)
+        .eq("company_id", companyId)
         .order("created_at", { ascending: false })
         .limit(50),
-      supabase
-        .from("maintenance")
+      (supabase as any).from("maintenance")
         .select(
-          "id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km"
+          "id, vehicle_id, type, status, date, created_at, last_oil_change_km, oil_change_interval, next_oil_change_km, fleet_id"
         )
-        .eq("user_id", user.id),
+        .eq("company_id", companyId),
     ]);
 
-    setVehicles(vehs || []);
-    setDevices(devs || []);
-    setImports(imps || []);
-    setMaintenances(maints || []);
+    const fleetScoped = (rows: any[] | null) => fleetId ? (rows ?? []).filter((row) => row.fleet_id === fleetId) : (rows ?? []);
+    setVehicles(fleetScoped(vehs) as VehicleRow[]);
+    setDevices(fleetScoped(devs) as DeviceRow[]);
+    setImports(fleetScoped(imps) as ImportRow[]);
+    setMaintenances(fleetScoped(maints) as AlertMaintenance[]);
     setLoading(false);
-  }, [user]);
+  }, [user, companyId, fleetId]);
 
   useEffect(() => {
     void fetchOverview();
@@ -143,8 +145,7 @@ const GpsOverview = () => {
     }
     let active = true;
     const loadPoints = async () => {
-      const { data } = await supabase
-        .from("vehicle_gps_points")
+      const { data } = await (supabase as any).from("vehicle_gps_points")
         .select("latitude, longitude, recorded_at")
         .eq("vehicle_id", selectedVehicleId)
         .eq("import_id", latestImport.id)
@@ -158,7 +159,7 @@ const GpsOverview = () => {
     return () => {
       active = false;
     };
-  }, [selectedVehicleId, imports]);
+  }, [selectedVehicleId, imports, companyId, fleetId]);
 
   const vehicleMap = useMemo(() => {
     const map = new Map<string, VehicleRow>();

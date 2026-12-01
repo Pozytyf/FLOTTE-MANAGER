@@ -1,6 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Tenant columns are defined by the in-branch SQL migrations; generated Supabase client types are refreshed in a separate schema-sync change. */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import { useToast } from "@/hooks/use-toast";
 import { triggerAlertsRefresh } from "@/hooks/useAlerts";
 import { Button } from "@/components/ui/button";
@@ -72,6 +74,7 @@ interface Vehicle {
 
 const Shifts = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const userId = user?.id ?? null;
   const requestVersion = useRef(0);
   const { toast } = useToast();
@@ -103,7 +106,7 @@ const Shifts = () => {
   const [endInspectionDone, setEndInspectionDone] = useState<VehicleInspection | null>(null);
 
   const fetchData = useCallback(async () => {
-    if (!userId) {
+    if (!userId || !companyId) {
       setShifts([]);
       setVehicles([]);
       setActiveShift(null);
@@ -111,10 +114,10 @@ const Shifts = () => {
       return;
     }
     const requestId = ++requestVersion.current;
-    const [{ data: shiftsData, error: shiftsError }, { data: vehiclesData, error: vehiclesError }] = await Promise.all([
-      supabase.from("shifts").select("*, vehicles(model, plate_number)").eq("user_id", userId).order("created_at", { ascending: false }).limit(50),
-      supabase.from("vehicles").select("id, model, plate_number, mileage").eq("user_id", userId),
-    ]);
+    let shiftsQuery = (supabase as any).from("shifts").select("*, vehicles(model, plate_number)").eq("company_id", companyId).order("created_at", { ascending: false }).limit(50);
+    let vehiclesQuery = (supabase as any).from("vehicles").select("id, model, plate_number, mileage").eq("company_id", companyId);
+    if (fleetId) { shiftsQuery = shiftsQuery.eq("fleet_id", fleetId); vehiclesQuery = vehiclesQuery.eq("fleet_id", fleetId); }
+    const [{ data: shiftsData, error: shiftsError }, { data: vehiclesData, error: vehiclesError }] = await Promise.all([shiftsQuery, vehiclesQuery]);
     if (requestId !== requestVersion.current) return;
     if (shiftsError || vehiclesError) {
       toast({ title: t("common.error"), description: shiftsError?.message ?? vehiclesError?.message, variant: "destructive" });
@@ -128,7 +131,7 @@ const Shifts = () => {
       setActiveShift(active || null);
     }
     setLoading(false);
-  }, [userId, toast, t]);
+  }, [userId, companyId, fleetId, toast, t]);
 
   useLayoutEffect(() => {
     requestVersion.current += 1;
@@ -153,7 +156,7 @@ const Shifts = () => {
     if (userId) void fetchData();
     else setLoading(false);
     return () => { requestVersion.current += 1; };
-  }, [userId, fetchData]);
+  }, [userId, companyId, fetchData]);
 
   const handleStartShift = async () => {
     if (!selectedVehicle || !startMileage) {
@@ -299,8 +302,7 @@ const Shifts = () => {
 
   const handleUpdateShift = async () => {
     if (!editingShift) return;
-    const { data, error } = await supabase
-      .from("shifts")
+    const { data, error } = await (supabase as any).from("shifts")
       .update({
         start_mileage: parseInt(startMileage, 10),
         end_mileage: endMileage ? parseInt(endMileage, 10) : null,
@@ -309,7 +311,7 @@ const Shifts = () => {
         notes: notes || null,
       })
       .eq("id", editingShift.id)
-      .eq("user_id", userId ?? "")
+      .eq("company_id", companyId)
       .select("*, vehicles(model, plate_number)")
       .single();
     if (error) {
@@ -325,7 +327,7 @@ const Shifts = () => {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await supabase.from("shifts").delete().eq("id", deleteId).eq("user_id", userId ?? "");
+    const { error } = await (supabase as any).from("shifts").delete().eq("id", deleteId).eq("company_id", companyId);
     if (!error) setShifts((prev) => prev.filter((s) => s.id !== deleteId));
     setDeleteId(null);
   };

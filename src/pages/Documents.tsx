@@ -1,6 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Tenant columns are defined by the in-branch SQL migrations; generated Supabase client types are refreshed in a separate schema-sync change. */
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,16 +36,19 @@ interface Vehicle {
   id: string;
   model: string;
   plate_number: string;
+  fleet_id?: string | null;
 }
 
 interface Driver {
   id: string;
   first_name: string;
   last_name: string;
+  fleet_id?: string | null;
 }
 
 const Documents = () => {
   const { user } = useAuth();
+  const { companyId, fleetId } = useTenant();
   const { toast } = useToast();
   const { t } = useTranslation();
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
@@ -65,17 +70,17 @@ const Documents = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const fetchAll = useCallback(async () => {
-    if (!user) return;
-    const [{ data: docs }, { data: vehs }, { data: drvs }] = await Promise.all([
-      supabase.from("documents").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("vehicles").select("id, model, plate_number").eq("user_id", user.id),
-      supabase.from("drivers").select("id, first_name, last_name").eq("user_id", user.id),
-    ]);
+    if (!user || !companyId) { setDocuments([]); setVehicles([]); setDrivers([]); setLoading(false); return; }
+    let docsQuery = (supabase as any).from("documents").select("*").eq("company_id", companyId).order("created_at", { ascending: false });
+    let vehiclesQuery = (supabase as any).from("vehicles").select("id, model, plate_number, fleet_id").eq("company_id", companyId);
+    let driversQuery = (supabase as any).from("drivers").select("id, first_name, last_name, fleet_id").eq("company_id", companyId);
+    if (fleetId) { docsQuery = docsQuery.eq("fleet_id", fleetId); vehiclesQuery = vehiclesQuery.eq("fleet_id", fleetId); driversQuery = driversQuery.eq("fleet_id", fleetId); }
+    const [{ data: docs }, { data: vehs }, { data: drvs }] = await Promise.all([docsQuery, vehiclesQuery, driversQuery]);
     setDocuments((docs ?? []) as DocumentRecord[]);
     setVehicles(vehs || []);
     setDrivers(drvs || []);
     setLoading(false);
-  }, [user]);
+  }, [user, companyId, fleetId]);
 
   useEffect(() => {
     if (user) {
@@ -122,8 +127,10 @@ const Documents = () => {
 
       const { data: urlData } = await supabase.storage.from("documents").createSignedUrl(filePath, 60 * 60 * 24 * 365);
 
-      const { error: insertError } = await supabase.from("documents").insert({
+      const { error: insertError } = await (supabase as any).from("documents").insert({
         user_id: user.id,
+        company_id: companyId,
+        fleet_id: vehicles.find((vehicle) => vehicle.id === formData.vehicle_id)?.fleet_id ?? drivers.find((driver) => driver.id === formData.driver_id)?.fleet_id ?? fleetId,
         doc_type: formData.doc_type,
         name: formData.name || selectedFile.name,
         file_url: urlData?.signedUrl || "",
@@ -152,7 +159,7 @@ const Documents = () => {
     if (deleteFilePath) {
       await supabase.storage.from("documents").remove([deleteFilePath]);
     }
-    await supabase.from("documents").delete().eq("id", deleteId);
+    await (supabase as any).from("documents").delete().eq("id", deleteId);
     toast({ title: t("common.success"), description: t("documents.docDeleted") });
     void fetchAll();
     setDeleteId(null);

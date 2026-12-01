@@ -25,23 +25,30 @@ export const RoleGuard = ({ children, allowedRoles, fallback }: RoleGuardProps) 
   return <>{children}</>;
 };
 
-interface AdminOnlyProps {
+interface RoleOnlyProps {
   children: ReactNode;
   fallback?: ReactNode;
 }
 
-export const AdminOnly = ({ children, fallback }: AdminOnlyProps) => (
+export const AdminOnly = ({ children, fallback }: RoleOnlyProps) => (
   <RoleGuard allowedRoles={["admin"]} fallback={fallback}>
     {children}
   </RoleGuard>
 );
 
-interface DriverOnlyProps {
-  children: ReactNode;
-  fallback?: ReactNode;
-}
+export const ManagerOnly = ({ children, fallback }: RoleOnlyProps) => (
+  <RoleGuard allowedRoles={["manager"]} fallback={fallback}>
+    {children}
+  </RoleGuard>
+);
 
-export const DriverOnly = ({ children, fallback }: DriverOnlyProps) => (
+export const FleetManagerOnly = ({ children, fallback }: RoleOnlyProps) => (
+  <RoleGuard allowedRoles={["fleet_manager"]} fallback={fallback}>
+    {children}
+  </RoleGuard>
+);
+
+export const DriverOnly = ({ children, fallback }: RoleOnlyProps) => (
   <RoleGuard allowedRoles={["driver"]} fallback={fallback}>
     {children}
   </RoleGuard>

@@ -2,9 +2,9 @@ name: Quality gates
 
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main, "codex/**"]
+  push:
+    branches: [main, "codex/**", "feat/**"]
 
 permissions:
   contents: read
@@ -26,12 +26,24 @@ jobs:
           bun-version: latest
       - name: Install dependencies from the committed lockfile
         run: bun install --frozen-lockfile
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.75.0
+      - name: Start local Supabase
+        run: supabase start
+      - name: Apply migrations and run RLS integration tests
+        run: |
+          supabase db reset
+          supabase test db
       - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Type check Supabase Edge Functions
-        run: deno check supabase/functions/*/index.ts
+        run: |
+          deno check supabase/functions/*/index.ts
+          deno check scripts/demo-tenants.ts
       - name: Type check frontend
         run: bun run typecheck
       - name: Lint

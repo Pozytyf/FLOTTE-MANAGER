@@ -1,6 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Tenant columns are defined by the in-branch SQL migrations; generated Supabase client types are refreshed in a separate schema-sync change. */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { useTenant } from "@/lib/tenant";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -59,6 +61,7 @@ const emptyForm = () => ({
 
 const Invoices = () => {
   const { user } = useAuth();
+  const { companyId } = useTenant();
   const userId = user?.id ?? null;
   const requestVersion = useRef(0);
   const { toast } = useToast();
@@ -72,16 +75,15 @@ const Invoices = () => {
   const [formData, setFormData] = useState(emptyForm);
 
   const fetchInvoices = useCallback(async () => {
-    if (!userId) {
+    if (!userId || !companyId) {
       setInvoices([]);
       setLoading(false);
       return;
     }
     const requestId = ++requestVersion.current;
-    const { data, error } = await supabase
-      .from("invoices")
+    const { data, error } = await (supabase as any).from("invoices")
       .select("*")
-      .eq("user_id", userId)
+      .eq("company_id", companyId)
       .order("created_at", { ascending: false });
     if (requestId !== requestVersion.current) return;
     if (error) {
@@ -89,7 +91,7 @@ const Invoices = () => {
     }
     setInvoices((data as unknown as Invoice[]) || []);
     setLoading(false);
-  }, [userId, toast, t]);
+  }, [userId, companyId, toast, t]);
 
   // Clear account-owned invoice state before paint and ignore stale responses.
   useLayoutEffect(() => {
@@ -119,7 +121,7 @@ const Invoices = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !companyId) return;
 
     const taxRate = Number(formData.tax_rate);
     const hasInvalidLine = items.some((item) =>
@@ -142,6 +144,7 @@ const Invoices = () => {
 
     const invoiceData = {
       user_id: user.id,
+      company_id: companyId,
       invoice_number: editingInvoice?.invoice_number || generateInvoiceNumber(),
       client_name: formData.client_name,
       client_address: formData.client_address || null,
@@ -161,7 +164,7 @@ const Invoices = () => {
     };
 
     if (editingInvoice) {
-      const { error } = await supabase.from("invoices").update(invoiceData).eq("id", editingInvoice.id).eq("user_id", user.id);
+      const { error } = await (supabase as any).from("invoices").update(invoiceData).eq("id", editingInvoice.id).eq("company_id", companyId);
       if (error) {
         toast({ title: t('common.error'), description: t('common.error'), variant: "destructive" });
       } else {
@@ -170,7 +173,7 @@ const Invoices = () => {
         handleCloseDialog();
       }
     } else {
-      const { error } = await supabase.from("invoices").insert(invoiceData);
+      const { error } = await (supabase as any).from("invoices").insert(invoiceData);
       if (error) {
         toast({ title: t('common.error'), description: t('common.error'), variant: "destructive" });
       } else {
@@ -183,7 +186,7 @@ const Invoices = () => {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    const { error } = await supabase.from("invoices").delete().eq("id", deleteId).eq("user_id", user?.id ?? "");
+    const { error } = await (supabase as any).from("invoices").delete().eq("id", deleteId).eq("company_id", companyId);
     if (error) {
       toast({ title: t('common.error'), description: error.message, variant: "destructive" });
     } else {
