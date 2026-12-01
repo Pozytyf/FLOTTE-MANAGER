@@ -200,10 +200,10 @@ ON CONFLICT (user_id) DO UPDATE
 SET company_id = EXCLUDED.company_id, plan = EXCLUDED.plan,
     status = EXCLUDED.status, current_period_end = EXCLUDED.current_period_end;
 SELECT lives_ok(
-  $INSERT INTO public.vehicles (user_id, company_id, fleet_id, model, plate_number)
+  $q$INSERT INTO public.vehicles (user_id, company_id, fleet_id, model, plate_number)
     VALUES
       ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'Service seed 1', 'SERVICE-SEED-1'),
-      ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'Service seed 2', 'SERVICE-SEED-2')$,
+      ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'Service seed 2', 'SERVICE-SEED-2')$q$,
   'service-role provisioning honors the owner fleet plan when auth.uid() is null'
 );
 SET LOCAL ROLE authenticated;
