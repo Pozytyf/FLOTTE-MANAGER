@@ -4,3 +4,7 @@ verify_jwt = false
 
 [functions.demo-login]
 verify_jwt = false
+
+[functions.accept-company-invitation]
+verify_jwt = false
+

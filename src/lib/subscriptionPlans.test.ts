@@ -5,7 +5,9 @@ import {
   computeUsagePercent,
   isQuotaExceeded,
   normalizePlanRecord,
+  resolveEffectiveSubscriptionPlan,
   sanitizePlanCode,
+  selectCurrentPlan,
 } from "./subscriptionPlans";
 
 describe("subscriptionPlans", () => {
@@ -44,5 +46,34 @@ describe("subscriptionPlans", () => {
     expect(plan.annual_discount_percent).toBe(90);
     expect(plan.max_vehicles).toBeNull();
     expect(plan.max_drivers).toBe(30);
+  });
+
+  it("resolves effective plan strictly from active unexpired subscriptions", () => {
+    const now = new Date("2026-06-01T12:00:00.000Z");
+    expect(resolveEffectiveSubscriptionPlan(null, now)).toBe("free");
+    expect(
+      resolveEffectiveSubscriptionPlan(
+        { plan: "pro", status: "cancelled", current_period_end: "2026-07-01T00:00:00Z" },
+        now
+      )
+    ).toBe("free");
+    expect(
+      resolveEffectiveSubscriptionPlan(
+        { plan: "pro", status: "active", current_period_end: "2026-05-31T23:59:59Z" },
+        now
+      )
+    ).toBe("free");
+    expect(
+      resolveEffectiveSubscriptionPlan(
+        { plan: "flotte", status: "active", current_period_end: "2026-07-01T00:00:00Z" },
+        now
+      )
+    ).toBe("flotte");
+  });
+
+  it("selects currentPlan only from subscription plan code", () => {
+    expect(selectCurrentPlan(DEFAULT_SUBSCRIPTION_PLANS, "pro").code).toBe("pro");
+    expect(selectCurrentPlan(DEFAULT_SUBSCRIPTION_PLANS, "unknown").code).toBe("free");
+    expect(selectCurrentPlan(DEFAULT_SUBSCRIPTION_PLANS, null).code).toBe("free");
   });
 });

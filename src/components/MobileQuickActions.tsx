@@ -1,11 +1,14 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { BarChart3, ClipboardCheck, Timer, TrendingDown, TrendingUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useUserRole } from "@/hooks/useUserRole";
+import { canAccessPath } from "@/lib/rbac";
 
 export const MobileQuickActions = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
+  const { role, isPersonalSolo } = useUserRole();
 
   const items = [
     { icon: BarChart3, label: t("pwa.quickHome"), path: "/" },
@@ -13,7 +16,9 @@ export const MobileQuickActions = () => {
     { icon: TrendingDown, label: t("pwa.quickExpense"), path: "/expenses" },
     { icon: Timer, label: t("pwa.quickShift"), path: "/shifts" },
     { icon: ClipboardCheck, label: t("pwa.quickInspection"), path: "/inspections" },
-  ];
+  ].filter((item) => canAccessPath(role, item.path, isPersonalSolo));
+
+  if (items.length === 0) return null;
 
   return (
     <nav
@@ -21,7 +26,7 @@ export const MobileQuickActions = () => {
       className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
     >
-      <div className="grid grid-cols-5 h-16">
+      <div className="flex h-16 items-stretch justify-around">
         {items.map((item) => {
           const isActive = location.pathname === item.path;
           return (

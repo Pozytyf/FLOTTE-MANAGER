@@ -4,11 +4,11 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/lib/auth";
 import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
-import { RoleGuard } from "@/components/RoleGuard";
+import { RouteGuard } from "@/components/RouteGuard";
 import Layout from "@/components/Layout";
 import Auth from "./pages/Auth";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -37,6 +37,14 @@ import Install from "./pages/Install";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
+
+const wrapProtected = (page: React.ReactNode) => (
+  <ProtectedRoute>
+    <RouteGuard>
+      <Layout>{page}</Layout>
+    </RouteGuard>
+  </ProtectedRoute>
+);
 
 const App = () => {
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
@@ -83,214 +91,35 @@ const App = () => {
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/install" element={<Install />} />
-              <Route
-                path="/"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Dashboard />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/incomes"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Incomes />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/expenses"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Expenses />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/vehicle"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Vehicle />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
+              <Route path="/" element={wrapProtected(<Dashboard />)} />
+              <Route path="/incomes" element={wrapProtected(<Incomes />)} />
+              <Route path="/expenses" element={wrapProtected(<Expenses />)} />
+              <Route path="/vehicle" element={wrapProtected(<Vehicle />)} />
               <Route
                 path="/vehicle/:vehicleId/stats"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <VehicleStats />
-                    </Layout>
-                  </ProtectedRoute>
-                }
+                element={wrapProtected(<VehicleStats />)}
               />
               <Route
                 path="/vehicle/:vehicleId/gps"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <VehicleGps />
-                    </Layout>
-                  </ProtectedRoute>
-                }
+                element={wrapProtected(<VehicleGps />)}
               />
-              <Route
-                path="/gps"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <GpsOverview />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/drivers"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Drivers />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/maintenance"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Maintenance />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/shifts"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Shifts />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/inspections"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Inspections />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/my-stats"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <MyStats />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/profitability"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <RoleGuard
-                        allowedRoles={["admin", "company", "owner", "manager", "accountant"]}
-                        allowPersonalSolo
-                        fallback={<Navigate to="/" replace />}
-                      >
-                        <Profitability />
-                      </RoleGuard>
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/settings"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Settings />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
+              <Route path="/gps" element={wrapProtected(<GpsOverview />)} />
+              <Route path="/drivers" element={wrapProtected(<Drivers />)} />
+              <Route path="/maintenance" element={wrapProtected(<Maintenance />)} />
+              <Route path="/shifts" element={wrapProtected(<Shifts />)} />
+              <Route path="/inspections" element={wrapProtected(<Inspections />)} />
+              <Route path="/my-stats" element={wrapProtected(<MyStats />)} />
+              <Route path="/profitability" element={wrapProtected(<Profitability />)} />
+              <Route path="/settings" element={wrapProtected(<Settings />)} />
               <Route
                 path="/driver-dashboard"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <DriverDashboard />
-                    </Layout>
-                  </ProtectedRoute>
-                }
+                element={wrapProtected(<DriverDashboard />)}
               />
-              <Route
-                path="/invoices"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Invoices />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/documents"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Documents />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/companies"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Companies />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/plans"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <Plans />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <RoleGuard allowedRoles={["admin"]} fallback={<Navigate to="/" replace />}>
-                        <AdminPanel />
-                      </RoleGuard>
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
+              <Route path="/invoices" element={wrapProtected(<Invoices />)} />
+              <Route path="/documents" element={wrapProtected(<Documents />)} />
+              <Route path="/companies" element={wrapProtected(<Companies />)} />
+              <Route path="/plans" element={wrapProtected(<Plans />)} />
+              <Route path="/admin" element={wrapProtected(<AdminPanel />)} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
               </Routes>

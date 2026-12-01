@@ -437,6 +437,20 @@ const AdminPanel = () => {
     }
   };
 
+  const extractError = (err: unknown, fallback: string) => {
+    if (err instanceof Error && err.message) return err.message;
+    if (
+      err &&
+      typeof err === "object" &&
+      "message" in err &&
+      typeof (err as { message: unknown }).message === "string" &&
+      (err as { message: string }).message.trim()
+    ) {
+      return (err as { message: string }).message;
+    }
+    return fallback;
+  };
+
   const handleSaveCompanyPlan = async () => {
     if (!planAssignTarget) return;
     try {
@@ -447,10 +461,10 @@ const AdminPanel = () => {
       );
       setPlanAssignTarget(null);
       toast({ title: t("common.success"), description: t("admin.companyPlanUpdated") });
-    } catch {
+    } catch (err) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: extractError(err, t("common.updateError")),
         variant: "destructive",
       });
     }
@@ -461,10 +475,10 @@ const AdminPanel = () => {
     try {
       await updateCompany(company.id, { status: nextStatus });
       toast({ title: t("common.success"), description: t("companies.updatedSuccess") });
-    } catch {
+    } catch (err) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: extractError(err, t("common.updateError")),
         variant: "destructive",
       });
     }
@@ -475,10 +489,10 @@ const AdminPanel = () => {
     try {
       await deleteCompany(deleteCompanyTarget.id);
       toast({ title: t("common.success"), description: t("companies.deletedSuccess") });
-    } catch {
+    } catch (err) {
       toast({
         title: t("common.error"),
-        description: t("common.deleteError"),
+        description: extractError(err, t("common.deleteError")),
         variant: "destructive",
       });
     } finally {
@@ -503,7 +517,7 @@ const AdminPanel = () => {
     if (error) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: error.message || t("common.updateError"),
         variant: "destructive",
       });
       return;
@@ -533,10 +547,10 @@ const AdminPanel = () => {
       });
       setMembershipTarget(null);
       toast({ title: t("common.success"), description: t("companies.memberSaved") });
-    } catch {
+    } catch (err) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: extractError(err, t("common.updateError")),
         variant: "destructive",
       });
     }
@@ -576,10 +590,10 @@ const AdminPanel = () => {
       await upsertPlan(normalizePlanRecord({ ...planDraft, code }));
       setPlanDialogOpen(false);
       toast({ title: t("common.success"), description: t("admin.planSaved") });
-    } catch {
+    } catch (err) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: extractError(err, t("common.updateError")),
         variant: "destructive",
       });
     }
@@ -591,10 +605,10 @@ const AdminPanel = () => {
         await upsertPlan(def);
       }
       toast({ title: t("common.success"), description: t("admin.plansResetSuccess") });
-    } catch {
+    } catch (err) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: extractError(err, t("common.updateError")),
         variant: "destructive",
       });
     }
@@ -605,10 +619,10 @@ const AdminPanel = () => {
     try {
       await deletePlan(deletePlanTarget.code);
       toast({ title: t("common.success"), description: t("admin.planDeleted") });
-    } catch {
+    } catch (err) {
       toast({
         title: t("common.error"),
-        description: t("common.deleteError"),
+        description: extractError(err, t("common.deleteError")),
         variant: "destructive",
       });
     } finally {
@@ -631,7 +645,7 @@ const AdminPanel = () => {
     if (error) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: error.message || t("common.updateError"),
         variant: "destructive",
       });
       return;
@@ -647,10 +661,10 @@ const AdminPanel = () => {
     try {
       await updatePlatformSettings(settingsDraft);
       toast({ title: t("common.success"), description: t("admin.settingsSaved") });
-    } catch {
+    } catch (err) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: extractError(err, t("common.updateError")),
         variant: "destructive",
       });
     } finally {

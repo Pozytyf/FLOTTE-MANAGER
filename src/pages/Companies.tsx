@@ -4,19 +4,23 @@ import { useTranslation } from "react-i18next";
 import {
   Building2,
   CheckCircle2,
+  Copy,
   CreditCard,
   Edit,
   Info,
+  Mail,
   Plus,
   Shield,
   Trash2,
   UserPlus,
   Users,
+  XCircle,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import {
   useWorkspace,
+  type CompanyInvitationRecord,
   type CompanyMemberRecord,
   type CompanyRecord,
 } from "@/contexts/WorkspaceContext";
@@ -85,6 +89,20 @@ const EMPTY_COMPANY_FORM: CompanyFormState = {
   status: "active",
 };
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (
+    error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof (error as { message: unknown }).message === "string" &&
+    (error as { message: string }).message.trim()
+  ) {
+    return (error as { message: string }).message;
+  }
+  return fallback;
+}
+
 const Companies = () => {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -95,6 +113,7 @@ const Companies = () => {
     activeCompany,
     activeCompanyId,
     activeCompanyMembers,
+    activeCompanyInvitations,
     currentPlan,
     plans,
     effectiveRole,
@@ -108,6 +127,8 @@ const Companies = () => {
     deleteCompany,
     addOrUpdateMember,
     removeMember,
+    createInvitation,
+    revokeInvitation,
   } = useWorkspace();
 
   const [vehicleCount, setVehicleCount] = useState(0);
@@ -123,8 +144,8 @@ const Companies = () => {
 
   const [memberEmail, setMemberEmail] = useState("");
   const [memberRole, setMemberRole] = useState<CompanyMemberRole>("driver");
-  const [memberStatus, setMemberStatus] = useState<"active" | "invited">("active");
   const [savingMember, setSavingMember] = useState(false);
+  const [latestInviteUrl, setLatestInviteUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -157,10 +178,16 @@ const Companies = () => {
     can("company.members") ||
     (activeCompany !== null && activeCompany.owner_user_id === user?.id);
 
+  const pendingInvitationsCount = useMemo(
+    () => activeCompanyInvitations.filter((inv) => inv.status === "pending").length,
+    [activeCompanyInvitations]
+  );
+
   const companyQuotaReached =
     !isGlobalAdmin && isQuotaExceeded(currentPlan.max_companies, companies.length);
   const userQuotaReached =
-    !isGlobalAdmin && isQuotaExceeded(currentPlan.max_users, activeCompanyMembers.length);
+    !isGlobalAdmin &&
+    isQuotaExceeded(currentPlan.max_users, activeCompanyMembers.length + pendingInvitationsCount);
 
   const openCreateDialog = () => {
     setEditingCompany(null);
@@ -236,10 +263,10 @@ const Companies = () => {
         toast({ title: t("common.success"), description: t("companies.createdSuccess") });
       }
       setCompanyDialogOpen(false);
-    } catch {
+    } catch (error) {
       toast({
         title: t("common.error"),
-        description: t("companies.saveError"),
+        description: getErrorMessage(error, t("companies.saveError")),
         variant: "destructive",
       });
     } finally {
@@ -252,10 +279,10 @@ const Companies = () => {
     try {
       await deleteCompany(deleteCompanyTarget.id);
       toast({ title: t("common.success"), description: t("companies.deletedSuccess") });
-    } catch {
+    } catch (error) {
       toast({
         title: t("common.error"),
-        description: t("common.deleteError"),
+        description: getErrorMessage(error, t("common.deleteError")),
         variant: "destructive",
       });
     } finally {
@@ -263,9 +290,9 @@ const Companies = () => {
     }
   };
 
-  const handleAddMember = async (e: React.FormEvent) => {
+  const handleInviteMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeCompany) return;
+    if (!activeCompany || !backendSynced) return;
     const trimmedEmail = memberEmail.trim().toLowerCase();
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       toast({
@@ -286,21 +313,47 @@ const Companies = () => {
 
     setSavingMember(true);
     try {
-      await addOrUpdateMember(activeCompany.id, {
-        invited_email: trimmedEmail,
+      const { inviteUrl } = await createInvitation(activeCompany.id, {
+        email: trimmedEmail,
         role: memberRole,
-        status: memberStatus,
       });
       setMemberEmail("");
-      toast({ title: t("common.success"), description: t("companies.memberSaved") });
-    } catch {
+      setLatestInviteUrl(inviteUrl);
+      toast({
+        title: t("common.success"),
+        description: t("companies.inviteSent", { email: trimmedEmail }),
+      });
+    } catch (error) {
       toast({
         title: t("common.error"),
-        description: t("common.addError"),
+        description: getErrorMessage(error, t("common.addError")),
         variant: "destructive",
       });
     } finally {
       setSavingMember(false);
+    }
+  };
+
+  const handleRevokeInvitation = async (invitation: CompanyInvitationRecord) => {
+    try {
+      await revokeInvitation(invitation.id);
+      toast({ title: t("common.success"), description: t("companies.inviteRevoked") });
+    } catch (error) {
+      toast({
+        title: t("common.error"),
+        description: getErrorMessage(error, t("common.updateError")),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleCopyInviteUrl = async () => {
+    if (!latestInviteUrl || typeof navigator === "undefined" || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(latestInviteUrl);
+      toast({ title: t("common.success"), description: t("companies.linkCopied") });
+    } catch {
+      // Ignore clipboard write restriction
     }
   };
 
@@ -318,10 +371,10 @@ const Companies = () => {
         status: member.status,
       });
       toast({ title: t("common.success"), description: t("companies.memberUpdated") });
-    } catch {
+    } catch (error) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: getErrorMessage(error, t("common.updateError")),
         variant: "destructive",
       });
     }
@@ -341,10 +394,10 @@ const Companies = () => {
         status: nextStatus,
       });
       toast({ title: t("common.success"), description: t("companies.memberUpdated") });
-    } catch {
+    } catch (error) {
       toast({
         title: t("common.error"),
-        description: t("common.updateError"),
+        description: getErrorMessage(error, t("common.updateError")),
         variant: "destructive",
       });
     }
@@ -355,10 +408,10 @@ const Companies = () => {
     try {
       await removeMember(deleteMemberTarget.id);
       toast({ title: t("common.success"), description: t("companies.memberRemoved") });
-    } catch {
+    } catch (error) {
       toast({
         title: t("common.error"),
-        description: t("common.deleteError"),
+        description: getErrorMessage(error, t("common.deleteError")),
         variant: "destructive",
       });
     } finally {
@@ -597,61 +650,79 @@ const Companies = () => {
           </CardHeader>
           <CardContent className="space-y-6">
             {canManageMembers && (
-              <form
-                onSubmit={handleAddMember}
-                className="grid gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-12 sm:items-end"
-              >
-                <div className="sm:col-span-5 space-y-1.5">
-                  <Label htmlFor="member-email">{t("companies.memberEmail")}</Label>
-                  <Input
-                    id="member-email"
-                    type="email"
-                    value={memberEmail}
-                    onChange={(e) => setMemberEmail(e.target.value)}
-                    placeholder="collaborateur@exemple.com"
-                    required
-                  />
-                </div>
-                <div className="sm:col-span-3 space-y-1.5">
-                  <Label>{t("companies.memberRole")}</Label>
-                  <Select
-                    value={memberRole}
-                    onValueChange={(val) => setMemberRole(val as CompanyMemberRole)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {assignableMemberRoles.map((role) => (
-                        <SelectItem key={role} value={role}>
-                          {t(ROLE_DEFINITIONS[role].labelKey)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="sm:col-span-2 space-y-1.5">
-                  <Label>{t("common.status")}</Label>
-                  <Select
-                    value={memberStatus}
-                    onValueChange={(val) => setMemberStatus(val as "active" | "invited")}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="active">{t("companies.memberStatus_active")}</SelectItem>
-                      <SelectItem value="invited">{t("companies.memberStatus_invited")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="sm:col-span-2">
-                  <Button type="submit" disabled={savingMember} className="w-full gap-2">
-                    <UserPlus className="h-4 w-4" />
-                    {t("common.add")}
-                  </Button>
-                </div>
-              </form>
+              <div className="space-y-3">
+                <form
+                  onSubmit={handleInviteMember}
+                  className="grid gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-12 sm:items-end"
+                >
+                  <div className="sm:col-span-6 space-y-1.5">
+                    <Label htmlFor="member-email">{t("companies.memberEmail")}</Label>
+                    <Input
+                      id="member-email"
+                      type="email"
+                      value={memberEmail}
+                      onChange={(e) => setMemberEmail(e.target.value)}
+                      placeholder="collaborateur@exemple.com"
+                      disabled={!backendSynced || savingMember}
+                      required
+                    />
+                  </div>
+                  <div className="sm:col-span-4 space-y-1.5">
+                    <Label>{t("companies.memberRole")}</Label>
+                    <Select
+                      value={memberRole}
+                      onValueChange={(val) => setMemberRole(val as CompanyMemberRole)}
+                      disabled={!backendSynced || savingMember}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {assignableMemberRoles.map((role) => (
+                          <SelectItem key={role} value={role}>
+                            {t(ROLE_DEFINITIONS[role].labelKey)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Button
+                      type="submit"
+                      disabled={savingMember || !backendSynced || userQuotaReached}
+                      className="w-full gap-2"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      {t("companies.sendInvite")}
+                    </Button>
+                  </div>
+                </form>
+
+                {!backendSynced && (
+                  <p className="text-xs text-amber-700 dark:text-amber-300">
+                    {t("companies.inviteRequiresSync")}
+                  </p>
+                )}
+
+                {latestInviteUrl && (
+                  <div className="flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-1 min-w-0">
+                      <p className="font-medium text-foreground">{t("companies.inviteLinkReady")}</p>
+                      <p className="truncate font-mono text-muted-foreground">{latestInviteUrl}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleCopyInviteUrl()}
+                      className="gap-1.5 shrink-0"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      {t("companies.copyLink")}
+                    </Button>
+                  </div>
+                )}
+              </div>
             )}
 
             {activeCompanyMembers.length === 0 ? (
@@ -759,6 +830,63 @@ const Companies = () => {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {canManageMembers && activeCompanyInvitations.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-border">
+                <h4 className="text-sm font-medium text-foreground flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-primary" />
+                  {t("companies.invitationsTitle")}
+                </h4>
+                <div className="space-y-2">
+                  {activeCompanyInvitations.map((inv) => {
+                    const roleMeta = ROLE_DEFINITIONS[inv.role];
+                    const canRevoke =
+                      inv.status === "pending" &&
+                      (isGlobalAdmin || canManageRole(effectiveRole, inv.role));
+                    return (
+                      <div
+                        key={inv.id}
+                        className="flex flex-col gap-2 rounded-lg border border-dashed border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium text-foreground">{inv.email}</span>
+                            <Badge variant={roleMeta.badgeTone}>{t(roleMeta.labelKey)}</Badge>
+                            <Badge
+                              variant={
+                                inv.status === "revoked" || inv.status === "expired"
+                                  ? "destructive"
+                                  : inv.status === "accepted"
+                                    ? "default"
+                                    : "secondary"
+                              }
+                            >
+                              {t(`companies.inviteStatus_${inv.status}`)}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {t("companies.inviteExpiresAt", {
+                              date: new Date(inv.expires_at).toLocaleDateString("fr-FR"),
+                            })}
+                          </p>
+                        </div>
+                        {canRevoke && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleRevokeInvitation(inv)}
+                            className="gap-1.5 text-destructive hover:text-destructive self-start sm:self-center"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            {t("companies.revokeInvite")}
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </CardContent>

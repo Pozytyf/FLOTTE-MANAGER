@@ -232,3 +232,37 @@ export function computeUsagePercent(limit: number | null | undefined, currentCou
   if (limit === null || limit === undefined || limit <= 0) return 0;
   return Math.min(100, Math.round((currentCount / limit) * 100));
 }
+
+export interface SubscriptionRowLike {
+  plan?: string | null;
+  status?: string | null;
+  current_period_end?: string | null;
+}
+
+export function resolveEffectiveSubscriptionPlan(
+  sub: SubscriptionRowLike | null | undefined,
+  now: Date = new Date()
+): string {
+  if (!sub || sub.status !== "active") return "free";
+  const plan = (sub.plan ?? "").trim() || "free";
+  if (plan === "free") return "free";
+  if (!sub.current_period_end) return "free";
+  const periodEndMs = new Date(sub.current_period_end).getTime();
+  if (!Number.isFinite(periodEndMs) || periodEndMs <= now.getTime()) {
+    return "free";
+  }
+  return plan;
+}
+
+export function selectCurrentPlan(
+  plans: readonly ConfigurablePlan[],
+  subscriptionPlanCode: string | null | undefined
+): ConfigurablePlan {
+  const code = (subscriptionPlanCode ?? "").trim() || "free";
+  return (
+    plans.find((p) => p.code === code) ??
+    plans.find((p) => p.code === "free") ??
+    plans[0] ??
+    DEFAULT_SUBSCRIPTION_PLANS[0]
+  );
+}

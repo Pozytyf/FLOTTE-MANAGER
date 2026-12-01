@@ -1,5 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { corsHeaders, json } from "../_shared/plans.ts";
+import {
+  computeSubscriptionPeriodEnd,
+  corsHeaders,
+  json,
+  verifyCinetPayAcceptance,
+} from "../_shared/plans.ts";
 
 // CinetPay notification (and client re-check). The status is always verified
 // directly with CinetPay's API, so the incoming payload is never trusted.
@@ -39,27 +44,37 @@ Deno.serve(async (req) => {
     });
     const check = await res.json();
     const status = check.data?.status;
-    const paidAmount = Number(check.data?.amount);
+    const expectedCurrency = String(pay.currency || "XOF").trim().toUpperCase();
 
-    if (status === "ACCEPTED" && paidAmount >= pay.amount) {
+    if (verifyCinetPayAcceptance(check.data, Number(pay.amount), expectedCurrency)) {
       const { data: updated } = await admin.from("subscription_payments")
         .update({ status: "paid", provider_payload: check.data, updated_at: new Date().toISOString() })
         .eq("id", pay.id).eq("status", "pending").select().maybeSingle();
       if (updated) {
         const { data: sub } = await admin.from("subscriptions").select("*").eq("user_id", pay.user_id).maybeSingle();
         const now = new Date();
-        const base = sub && sub.plan === pay.plan && sub.current_period_end && new Date(sub.current_period_end) > now
-          ? new Date(sub.current_period_end) : now;
-        base.setMonth(base.getMonth() + pay.months);
+        const nextPeriodEnd = computeSubscriptionPeriodEnd(sub, Number(pay.months), now);
         await admin.from("subscriptions").upsert({
-          user_id: pay.user_id, plan: pay.plan, status: "active",
-          current_period_end: base.toISOString(), updated_at: now.toISOString(),
+          user_id: pay.user_id,
+          plan: pay.plan,
+          status: "active",
+          current_period_end: nextPeriodEnd.toISOString(),
+          updated_at: now.toISOString(),
         }, { onConflict: "user_id" });
       }
       return json({ status: "paid" });
     }
+    if (status === "ACCEPTED") {
+      // Amount or currency mismatch (e.g. non-XOF currency or underpayment)
+      await admin
+        .from("subscription_payments")
+        .update({ status: "failed", provider_payload: check.data, updated_at: new Date().toISOString() })
+        .eq("id", pay.id)
+        .eq("status", "pending");
+      return json({ status: "failed", error: "Montant ou devise invalide" }, 400);
+    }
     if (status === "REFUSED" || status === "CANCELED") {
-      await admin.from("subscription_payments").update({ status: "failed", provider_payload: check.data }).eq("id", pay.id).eq("status", "pending");
+      await admin.from("subscription_payments").update({ status: "failed", provider_payload: check.data, updated_at: new Date().toISOString() }).eq("id", pay.id).eq("status", "pending");
       return json({ status: "failed" });
     }
     return json({ status: "pending" });

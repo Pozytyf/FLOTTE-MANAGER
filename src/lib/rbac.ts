@@ -257,33 +257,83 @@ export function canManageRole(actorRole: AppRole | null | undefined, targetRole:
   return false;
 }
 
-export function canAccessPath(role: AppRole | null | undefined, path: string, isPersonalSolo = false): boolean {
-  if (path === "/admin") {
+export function normalizeRoutePath(path: string): string {
+  const withoutQueryOrHash = path.split(/[?#]/)[0] ?? "/";
+  const collapsed = withoutQueryOrHash.replace(/\/+/g, "/").trim().toLowerCase();
+  if (collapsed.length > 1 && collapsed.endsWith("/")) {
+    return collapsed.slice(0, -1);
+  }
+  return collapsed || "/";
+}
+
+export function canAccessPath(
+  role: AppRole | null | undefined,
+  path: string,
+  isPersonalSolo = false
+): boolean {
+  if (!role) return false;
+  const normalized = normalizeRoutePath(path);
+
+  if (normalized === "/admin") {
     return role === "admin";
   }
-  if (path === "/profitability") {
-    return hasPermission(role, "profitability.view") || isPersonalSolo;
-  }
-  if (path === "/companies" || path === "/plans" || path === "/settings") {
-    return Boolean(role);
-  }
-  if (isPersonalSolo) {
+
+  if (
+    normalized === "/" ||
+    normalized === "/companies" ||
+    normalized === "/plans" ||
+    normalized === "/settings"
+  ) {
     return true;
   }
-  if (path === "/invoices") {
-    return hasPermission(role, "invoices.manage");
+
+  if (normalized === "/incomes" || normalized === "/expenses") {
+    return isPersonalSolo || hasPermission(role, "finance.view");
   }
-  if (path === "/incomes" || path === "/expenses") {
-    return hasPermission(role, "finance.view");
+
+  if (
+    normalized === "/profitability" ||
+    normalized === "/vehicle-stats" ||
+    /^\/vehicle\/[^/]+\/stats$/.test(normalized)
+  ) {
+    return isPersonalSolo || hasPermission(role, "profitability.view");
   }
-  if (path === "/drivers") {
-    return hasPermission(role, "drivers.view");
+
+  if (normalized === "/vehicle") {
+    return isPersonalSolo || hasPermission(role, "fleet.view");
   }
-  if (path === "/maintenance") {
-    return hasPermission(role, "maintenance.manage");
+
+  if (normalized === "/gps" || /^\/vehicle\/[^/]+\/gps$/.test(normalized)) {
+    return isPersonalSolo || hasPermission(role, "gps.view");
   }
-  if (path === "/vehicle") {
-    return hasPermission(role, "fleet.view");
+
+  if (normalized === "/drivers") {
+    return isPersonalSolo || hasPermission(role, "drivers.view");
   }
-  return true;
+
+  if (normalized === "/maintenance") {
+    return isPersonalSolo || hasPermission(role, "maintenance.manage");
+  }
+
+  if (
+    normalized === "/shifts" ||
+    normalized === "/driver-dashboard" ||
+    normalized === "/my-stats"
+  ) {
+    return isPersonalSolo || hasPermission(role, "shifts.view");
+  }
+
+  if (normalized === "/inspections") {
+    return isPersonalSolo || hasPermission(role, "inspections.manage");
+  }
+
+  if (normalized === "/documents") {
+    return isPersonalSolo || hasPermission(role, "documents.manage");
+  }
+
+  if (normalized === "/invoices") {
+    return isPersonalSolo || hasPermission(role, "invoices.manage");
+  }
+
+  return false;
 }

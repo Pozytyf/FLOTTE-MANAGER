@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -20,6 +21,8 @@ import {
 import {
   DEFAULT_SUBSCRIPTION_PLANS,
   normalizePlanRecord,
+  resolveEffectiveSubscriptionPlan,
+  selectCurrentPlan,
   type ConfigurablePlan,
 } from "@/lib/subscriptionPlans";
 import { buildDemoCompanySeed } from "@/lib/demoWorkspace";
@@ -48,6 +51,20 @@ export interface CompanyMemberRecord {
   role: CompanyMemberRole;
   status: "active" | "invited" | "suspended";
   invited_email: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompanyInvitationRecord {
+  id: string;
+  company_id: string;
+  email: string;
+  role: CompanyMemberRole;
+  invited_by: string | null;
+  expires_at: string;
+  status: "pending" | "accepted" | "revoked" | "expired";
+  accepted_at: string | null;
+  accepted_by: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -85,6 +102,8 @@ interface WorkspaceContextValue {
   activeCompany: CompanyRecord | null;
   members: CompanyMemberRecord[];
   activeCompanyMembers: CompanyMemberRecord[];
+  invitations: CompanyInvitationRecord[];
+  activeCompanyInvitations: CompanyInvitationRecord[];
   plans: ConfigurablePlan[];
   activePlans: ConfigurablePlan[];
   currentPlan: ConfigurablePlan;
@@ -123,6 +142,11 @@ interface WorkspaceContextValue {
     }
   ) => Promise<void>;
   removeMember: (memberId: string) => Promise<void>;
+  createInvitation: (
+    companyId: string,
+    input: { email: string; role: CompanyMemberRole }
+  ) => Promise<{ invitation: CompanyInvitationRecord; inviteUrl: string }>;
+  revokeInvitation: (invitationId: string) => Promise<void>;
   upsertPlan: (plan: ConfigurablePlan) => Promise<void>;
   deletePlan: (code: string) => Promise<void>;
   updatePlatformSettings: (next: PlatformSettings) => Promise<void>;
@@ -173,6 +197,35 @@ function createUuid(): string {
   return `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function generateInviteToken(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function hashInviteTokenSha256(token: string): Promise<string> {
+  const encoded = new TextEncoder().encode(token);
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function normalizeInvitationStatus(
+  status: string,
+  expiresAt: string
+): "pending" | "accepted" | "revoked" | "expired" {
+  if (status === "accepted" || status === "revoked" || status === "expired") {
+    return status;
+  }
+  if (new Date(expiresAt).getTime() <= Date.now()) {
+    return "expired";
+  }
+  return "pending";
+}
+
 export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -180,6 +233,7 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
   const [backendSynced, setBackendSynced] = useState(true);
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [members, setMembers] = useState<CompanyMemberRecord[]>([]);
+  const [invitations, setInvitations] = useState<CompanyInvitationRecord[]>([]);
   const [plans, setPlans] = useState<ConfigurablePlan[]>(DEFAULT_SUBSCRIPTION_PLANS);
   const [userSubscriptionPlan, setUserSubscriptionPlan] = useState<string>("free");
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
@@ -194,46 +248,68 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
       return null;
     }
   });
+  const claimedKeyRef = useRef<string | null>(null);
 
   const refreshWorkspace = useCallback(async () => {
     if (!user) {
       setPlatformRole(null);
       setCompanies([]);
       setMembers([]);
+      setInvitations([]);
       setUserSubscriptionPlan("free");
+      claimedKeyRef.current = null;
       setLoading(false);
       return;
     }
 
     setLoading(true);
     try {
-      const [roleRes, subRes, plansRes, companiesRes, membersRes, configRes] =
-        await Promise.all([
-          supabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(),
-          supabase
-            .from("subscriptions")
-            .select("plan, status, current_period_end")
-            .eq("user_id", user.id)
-            .maybeSingle(),
-          supabase
-            .from("subscription_plans")
-            .select("*")
-            .order("sort_order", { ascending: true }),
-          supabase.from("companies").select("*").order("created_at", { ascending: true }),
-          supabase.from("company_members").select("*").order("created_at", { ascending: true }),
-          supabase
-            .from("app_runtime_config")
-            .select("key, value")
-            .like("key", "platform_%"),
-        ]);
+      const [
+        roleRes,
+        effectivePlanRes,
+        subRes,
+        plansRes,
+        companiesRes,
+        membersRes,
+        invitationsRes,
+        configRes,
+      ] = await Promise.all([
+        supabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(),
+        supabase.rpc("effective_plan", { _user_id: user.id }),
+        supabase
+          .from("subscriptions")
+          .select("plan, status, current_period_end")
+          .eq("user_id", user.id)
+          .maybeSingle(),
+        supabase
+          .from("subscription_plans")
+          .select("*")
+          .order("sort_order", { ascending: true }),
+        supabase.from("companies").select("*").order("created_at", { ascending: true }),
+        supabase.from("company_members").select("*").order("created_at", { ascending: true }),
+        supabase
+          .from("company_invitations")
+          .select(
+            "id, company_id, email, role, invited_by, expires_at, status, accepted_at, accepted_by, created_at, updated_at"
+          )
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("app_runtime_config")
+          .select("key, value")
+          .like("key", "platform_%"),
+      ]);
 
       const resolvedRole = normalizeAppRole(roleRes.data?.role, "driver");
       setPlatformRole(resolvedRole);
 
-      if (subRes.data && subRes.data.status === "active") {
-        setUserSubscriptionPlan(subRes.data.plan || "free");
+      if (
+        !effectivePlanRes.error &&
+        typeof effectivePlanRes.data === "string" &&
+        effectivePlanRes.data.trim()
+      ) {
+        setUserSubscriptionPlan(effectivePlanRes.data.trim());
       } else {
-        setUserSubscriptionPlan("free");
+        setUserSubscriptionPlan(resolveEffectiveSubscriptionPlan(subRes.data));
       }
 
       const missingSchema =
@@ -323,6 +399,18 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
         }
       }
 
+      if (!invitationsRes.error && invitationsRes.data) {
+        setInvitations(
+          invitationsRes.data.map((inv) => ({
+            ...inv,
+            role: normalizeAppRole(inv.role, "driver") as CompanyMemberRole,
+            status: normalizeInvitationStatus(inv.status, inv.expires_at),
+          }))
+        );
+      } else {
+        setInvitations([]);
+      }
+
       if (!configRes.error && configRes.data && configRes.data.length > 0) {
         const map = new Map(configRes.data.map((r) => [r.key, r.value]));
         const nextSettings: PlatformSettings = {
@@ -349,6 +437,38 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     void refreshWorkspace();
   }, [refreshWorkspace]);
+
+  // Automatically validate pending company invitations (or ?invite= token) on sign-in
+  useEffect(() => {
+    if (!user || !backendSynced) return;
+    const params =
+      typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const inviteToken = params?.get("invite")?.trim() ?? "";
+    const claimKey = `${user.id}:${inviteToken}`;
+    if (claimedKeyRef.current === claimKey) return;
+    claimedKeyRef.current = claimKey;
+
+    const acceptInvites = async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("accept-company-invitation", {
+          body: inviteToken ? { token: inviteToken } : {},
+        });
+        if (!error && data && Array.isArray(data.accepted) && data.accepted.length > 0) {
+          if (inviteToken && typeof window !== "undefined" && params) {
+            params.delete("invite");
+            const nextSearch = params.toString();
+            const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+            window.history.replaceState({}, "", cleanUrl);
+          }
+          await refreshWorkspace();
+        }
+      } catch {
+        // Silently ignore background auto-claim failures if Edge Function is not deployed yet
+      }
+    };
+
+    void acceptInvites();
+  }, [user, backendSynced, refreshWorkspace]);
 
   // Keep activeCompanyId aligned when companies list loads
   useEffect(() => {
@@ -394,15 +514,21 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
     [members, activeCompanyId]
   );
 
+  const activeCompanyInvitations = useMemo(
+    () =>
+      activeCompanyId
+        ? invitations.filter((inv) => inv.company_id === activeCompanyId)
+        : [],
+    [invitations, activeCompanyId]
+  );
+
   const companyRole = useMemo<CompanyMemberRole | null>(() => {
     if (!user || !activeCompany) return null;
     if (activeCompany.owner_user_id === user.id) return "company";
     const membership = members.find(
       (m) =>
         m.company_id === activeCompany.id &&
-        (m.user_id === user.id ||
-          (user.email &&
-            m.invited_email?.toLowerCase() === user.email.toLowerCase())) &&
+        m.user_id === user.id &&
         m.status === "active"
     );
     return membership ? membership.role : null;
@@ -431,14 +557,10 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
     [plans]
   );
 
-  const currentPlan = useMemo(() => {
-    const code = activeCompany?.plan_code || userSubscriptionPlan || "free";
-    return (
-      plans.find((p) => p.code === code) ??
-      plans[0] ??
-      DEFAULT_SUBSCRIPTION_PLANS[0]
-    );
-  }, [activeCompany, userSubscriptionPlan, plans]);
+  const currentPlan = useMemo(
+    () => selectCurrentPlan(plans, userSubscriptionPlan),
+    [plans, userSubscriptionPlan]
+  );
 
   const createCompany: WorkspaceContextValue["createCompany"] = async (input) => {
     if (!user) throw new Error("Not authenticated");
@@ -477,6 +599,10 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
       .select("*")
       .single();
 
+    if (error && !isMissingRelationError(error)) {
+      throw error;
+    }
+
     const savedCompany: CompanyRecord =
       !error && data
         ? {
@@ -498,7 +624,7 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
     };
 
     if (!error && data) {
-      await supabase.from("company_members").upsert(
+      const { error: memberError } = await supabase.from("company_members").upsert(
         {
           company_id: savedCompany.id,
           user_id: user.id,
@@ -508,6 +634,7 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
         },
         { onConflict: "company_id,user_id" }
       );
+      if (memberError) throw memberError;
     }
 
     const nextCompanies = [...companies, savedCompany];
@@ -521,25 +648,39 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const updateCompany: WorkspaceContextValue["updateCompany"] = async (companyId, patch) => {
-    if (!user) return;
+    if (!user) throw new Error("Non authentifié");
     const now = new Date().toISOString();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("companies")
       .update({ ...patch, updated_at: now })
-      .eq("id", companyId);
-    if (error && !isMissingRelationError(error)) throw error;
+      .eq("id", companyId)
+      .select("*")
+      .maybeSingle();
 
-    const next = companies.map((c) =>
-      c.id === companyId ? { ...c, ...patch, updated_at: now } : c
-    );
+    if (error) throw error;
+    if (!data) throw new Error("Mise à jour refusée ou société introuvable.");
+
+    const updatedRecord: CompanyRecord = {
+      ...data,
+      status: data.status === "suspended" ? "suspended" : "active",
+    };
+
+    const next = companies.map((c) => (c.id === companyId ? updatedRecord : c));
     setCompanies(next);
     safeWriteJson(`${LOCAL_COMPANIES_KEY}_${user.id}`, next);
   };
 
   const deleteCompany: WorkspaceContextValue["deleteCompany"] = async (companyId) => {
-    if (!user) return;
-    const { error } = await supabase.from("companies").delete().eq("id", companyId);
-    if (error && !isMissingRelationError(error)) throw error;
+    if (!user) throw new Error("Non authentifié");
+    const { data, error } = await supabase
+      .from("companies")
+      .delete()
+      .eq("id", companyId)
+      .select("id");
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error("Suppression refusée ou société introuvable.");
+    }
 
     const next = companies.filter((c) => c.id !== companyId);
     const nextMembers = members.filter((m) => m.company_id !== companyId);
@@ -567,86 +708,160 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
     companyId,
     input
   ) => {
-    if (!user) return;
+    if (!user) throw new Error("Non authentifié");
     const now = new Date().toISOString();
-    const targetId = input.id || createUuid();
-    const targetUserId = input.user_id || createUuid();
-
-    const record: CompanyMemberRecord = {
-      id: targetId,
-      company_id: companyId,
-      user_id: targetUserId,
-      role: input.role,
-      status: input.status ?? "active",
-      invited_email: input.invited_email.trim().toLowerCase(),
-      created_at: now,
-      updated_at: now,
-    };
+    const normalizedEmail = input.invited_email.trim().toLowerCase();
 
     if (input.id) {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("company_members")
         .update({
-          role: record.role,
-          status: record.status,
-          invited_email: record.invited_email,
+          role: input.role,
+          status: input.status ?? "active",
+          invited_email: normalizedEmail || null,
           updated_at: now,
         })
-        .eq("id", input.id);
-      if (error && !isMissingRelationError(error)) {
-        // Continue with local update if member user_id was simulated
-      }
-      const next = members.map((m) => (m.id === input.id ? { ...m, ...record } : m));
+        .eq("id", input.id)
+        .select("*")
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) throw new Error("Modification du membre refusée ou introuvable.");
+
+      const saved: CompanyMemberRecord = {
+        ...data,
+        role: normalizeAppRole(data.role, "driver") as CompanyMemberRole,
+        status:
+          data.status === "invited" || data.status === "suspended"
+            ? data.status
+            : "active",
+      };
+
+      const next = members.map((m) => (m.id === saved.id ? saved : m));
       setMembers(next);
       safeWriteJson(`${LOCAL_MEMBERS_KEY}_${user.id}`, next);
       return;
     }
 
-    if (input.user_id) {
-      const { data, error } = await supabase
-        .from("company_members")
-        .upsert(
-          {
-            company_id: companyId,
-            user_id: input.user_id,
-            role: record.role,
-            status: record.status,
-            invited_email: record.invited_email,
-          },
-          { onConflict: "company_id,user_id" }
-        )
-        .select("*")
-        .single();
-      if (!error && data) {
-        const saved: CompanyMemberRecord = {
-          ...data,
-          role: normalizeAppRole(data.role, "driver") as CompanyMemberRole,
-          status:
-            data.status === "invited" || data.status === "suspended"
-              ? data.status
-              : "active",
-        };
-        const next = [
-          ...members.filter((m) => m.id !== saved.id),
-          saved,
-        ];
-        setMembers(next);
-        safeWriteJson(`${LOCAL_MEMBERS_KEY}_${user.id}`, next);
-        return;
-      }
+    if (!input.user_id) {
+      throw new Error("Identifiant utilisateur requis. Veuillez envoyer une invitation par e-mail.");
     }
 
-    const next = [...members, record];
+    const { data, error } = await supabase
+      .from("company_members")
+      .upsert(
+        {
+          company_id: companyId,
+          user_id: input.user_id,
+          role: input.role,
+          status: input.status ?? "active",
+          invited_email: normalizedEmail || null,
+        },
+        { onConflict: "company_id,user_id" }
+      )
+      .select("*")
+      .single();
+
+    if (error) throw error;
+    if (!data) throw new Error("Enregistrement du membre refusé.");
+
+    const saved: CompanyMemberRecord = {
+      ...data,
+      role: normalizeAppRole(data.role, "driver") as CompanyMemberRole,
+      status:
+        data.status === "invited" || data.status === "suspended"
+          ? data.status
+          : "active",
+    };
+    const next = [...members.filter((m) => m.id !== saved.id), saved];
     setMembers(next);
     safeWriteJson(`${LOCAL_MEMBERS_KEY}_${user.id}`, next);
   };
 
   const removeMember: WorkspaceContextValue["removeMember"] = async (memberId) => {
-    if (!user) return;
-    await supabase.from("company_members").delete().eq("id", memberId);
+    if (!user) throw new Error("Non authentifié");
+    const { data, error } = await supabase
+      .from("company_members")
+      .delete()
+      .eq("id", memberId)
+      .select("id");
+
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error("Suppression du membre refusée ou introuvable.");
+    }
+
     const next = members.filter((m) => m.id !== memberId);
     setMembers(next);
     safeWriteJson(`${LOCAL_MEMBERS_KEY}_${user.id}`, next);
+  };
+
+  const createInvitation: WorkspaceContextValue["createInvitation"] = async (
+    companyId,
+    input
+  ) => {
+    if (!user) throw new Error("Non authentifié");
+    const normalizedEmail = input.email.trim().toLowerCase();
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      throw new Error("Adresse e-mail invalide.");
+    }
+
+    const rawToken = generateInviteToken();
+    const tokenHash = await hashInviteTokenSha256(rawToken);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    const { data, error } = await supabase
+      .from("company_invitations")
+      .insert({
+        company_id: companyId,
+        email: normalizedEmail,
+        role: input.role,
+        token_hash: tokenHash,
+        invited_by: user.id,
+        expires_at: expiresAt,
+      })
+      .select(
+        "id, company_id, email, role, invited_by, expires_at, status, accepted_at, accepted_by, created_at, updated_at"
+      )
+      .single();
+
+    if (error) throw error;
+    if (!data) throw new Error("Impossible de créer l’invitation.");
+
+    const saved: CompanyInvitationRecord = {
+      ...data,
+      role: normalizeAppRole(data.role, "driver") as CompanyMemberRole,
+      status: normalizeInvitationStatus(data.status, data.expires_at),
+    };
+
+    setInvitations((prev) => [saved, ...prev.filter((i) => i.id !== saved.id)]);
+
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const inviteUrl = `${origin}/auth?invite=${encodeURIComponent(rawToken)}`;
+    return { invitation: saved, inviteUrl };
+  };
+
+  const revokeInvitation: WorkspaceContextValue["revokeInvitation"] = async (invitationId) => {
+    if (!user) throw new Error("Non authentifié");
+    const { data, error } = await supabase
+      .from("company_invitations")
+      .update({ status: "revoked" })
+      .eq("id", invitationId)
+      .select(
+        "id, company_id, email, role, invited_by, expires_at, status, accepted_at, accepted_by, created_at, updated_at"
+      )
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) throw new Error("Révocation de l’invitation refusée ou introuvable.");
+
+    const updated: CompanyInvitationRecord = {
+      ...data,
+      role: normalizeAppRole(data.role, "driver") as CompanyMemberRole,
+      status: normalizeInvitationStatus(data.status, data.expires_at),
+    };
+    setInvitations((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)));
   };
 
   const upsertPlan: WorkspaceContextValue["upsertPlan"] = async (rawPlan) => {
@@ -705,7 +920,11 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
       { key: "platform_default_trial_days", value: String(next.default_trial_days) },
       { key: "platform_support_email", value: next.support_email },
     ];
-    await supabase.from("app_runtime_config").upsert(entries, { onConflict: "key" });
+    const { error } = await supabase
+      .from("app_runtime_config")
+      .upsert(entries, { onConflict: "key" });
+    if (error) throw error;
+
     setPlatformSettings(next);
     safeWriteJson(LOCAL_PLATFORM_SETTINGS_KEY, next);
   };
@@ -725,6 +944,8 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
         activeCompany,
         members,
         activeCompanyMembers,
+        invitations,
+        activeCompanyInvitations,
         plans,
         activePlans,
         currentPlan,
@@ -738,6 +959,8 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
         assignCompanyPlan,
         addOrUpdateMember,
         removeMember,
+        createInvitation,
+        revokeInvitation,
         upsertPlan,
         deletePlan,
         updatePlatformSettings,
