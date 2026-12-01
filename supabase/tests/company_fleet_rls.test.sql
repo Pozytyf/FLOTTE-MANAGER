@@ -2,7 +2,7 @@
 -- Run after migrations with: supabase test db
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(60);
+SELECT plan(64);
 
 -- Synthetic users are transaction-scoped and never reach a deployed project.
 INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
@@ -125,6 +125,50 @@ SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004
 SELECT is((SELECT count(*)::int FROM public.companies), 2, 'admin sees every company');
 SELECT is((SELECT count(*)::int FROM public.vehicles), 3, 'admin sees every vehicle');
 SELECT is((SELECT count(*)::int FROM public.invoices), 2, 'admin sees billing records for all companies');
+
+-- The production hardening migration must not leave duplicate permissive
+-- SELECT policies or uncovered foreign keys on the tenant schema.
+SELECT is((
+  SELECT count(*)::int FROM pg_policies
+  WHERE schemaname = 'public' AND tablename = 'companies'
+    AND cmd = 'SELECT' AND 'authenticated' = ANY(roles)
+), 1, 'companies has one authenticated SELECT policy after consolidation');
+SELECT is((
+  SELECT count(*)::int FROM pg_policies
+  WHERE schemaname = 'public' AND tablename = 'company_memberships'
+    AND cmd = 'SELECT' AND 'authenticated' = ANY(roles)
+), 1, 'company memberships has one authenticated SELECT policy after consolidation');
+SELECT is((
+  SELECT count(*)::int FROM pg_policies
+  WHERE schemaname = 'public' AND tablename = 'documents'
+    AND cmd = 'SELECT' AND 'authenticated' = ANY(roles)
+), 1, 'documents has one authenticated SELECT policy after consolidation');
+WITH fks AS (
+  SELECT c.conrelid, c.conname,
+         array_agg(a.attname ORDER BY u.ord) AS cols
+  FROM pg_constraint c
+  CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY u(attnum, ord)
+  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = u.attnum
+  WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
+  GROUP BY c.conrelid, c.conname
+), idx AS (
+  SELECT i.indrelid, i.indexrelid,
+         array_agg(a.attname ORDER BY u.ord)
+           FILTER (WHERE u.ord <= i.indnkeyatts) AS cols
+  FROM pg_index i
+  CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY u(attnum, ord)
+  LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = u.attnum
+  WHERE i.indisvalid AND i.indisready
+  GROUP BY i.indrelid, i.indexrelid, i.indnkeyatts
+)
+SELECT is((
+  SELECT count(*)::int FROM fks f
+  WHERE NOT EXISTS (
+    SELECT 1 FROM idx x
+    WHERE x.indrelid = f.conrelid
+      AND x.cols[1:cardinality(f.cols)] = f.cols
+  )
+), 0, 'all public foreign keys have a covering index');
 
 INSERT INTO public.user_roles (user_id, role)
 VALUES ('10000000-0000-4000-8000-000000000004', 'driver');
