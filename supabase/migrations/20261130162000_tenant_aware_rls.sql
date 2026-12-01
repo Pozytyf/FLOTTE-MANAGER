@@ -66,12 +66,9 @@ EXECUTE FUNCTION private.enforce_fleet_manager_company_scope();
 REVOKE ALL ON FUNCTION private.enforce_fleet_manager_company_scope()
   FROM PUBLIC, anon, authenticated;
 
--- The frontend resolves exactly one role with maybeSingle(); enforce that
--- invariant in the database rather than relying on UI conventions.
-ALTER TABLE public.user_roles
-  DROP CONSTRAINT IF EXISTS user_roles_user_id_role_key;
-ALTER TABLE public.user_roles
-  ADD CONSTRAINT user_roles_single_role_per_user UNIQUE (user_id);
+-- Keep the existing (user_id, role) uniqueness while allowing a user to hold
+-- multiple capabilities. The frontend resolves one effective role using an
+-- explicit privilege order; this also preserves legacy admin+driver accounts.
 
 CREATE OR REPLACE FUNCTION private.has_app_role(_role public.app_role)
 RETURNS boolean
